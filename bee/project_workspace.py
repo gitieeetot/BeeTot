@@ -1,3 +1,5 @@
+"""Safe browsing and review-first edits for selected project files."""
+
 from __future__ import annotations
 
 import difflib

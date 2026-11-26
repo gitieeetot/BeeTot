@@ -73,7 +73,7 @@ internal class PermissionAlertWorker(
             Log.e(TAG, "Could not check for OpenCode permission requests.", error)
             Result.retry()
         } catch (error: JSONException) {
-            Log.e(TAG, "Ki returned an unreadable OpenCode permission response.", error)
+            Log.e(TAG, "Bee returned an unreadable OpenCode permission response.", error)
             Result.retry()
         } catch (error: SecurityException) {
             Log.e(TAG, "Android blocked an OpenCode permission notification.", error)

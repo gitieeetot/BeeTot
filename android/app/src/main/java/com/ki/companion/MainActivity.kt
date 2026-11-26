@@ -57,6 +57,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -77,6 +80,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -110,14 +114,31 @@ import java.net.URL
 import java.util.Base64
 import java.util.Locale
 
-private val KiBackground = Color(0xFF17191C)
-private val KiSurface = Color(0xD923282D)
-private val KiSurfaceRaised = Color(0xE52A3036)
-private val KiAccent = Color(0xFF8FE8FF)
-private val KiAccentSoft = Color(0xFFB9F2FF)
-private val KiText = Color(0xFFF2F4F6)
-private val KiMuted = Color(0xFFA8B0B9)
-private val KiError = Color(0xFFFF9D94)
+private val KiBackground = Color(0xFF090909)
+private val KiSurface = Color(0xFF111110)
+private val KiSurfaceRaised = Color(0xFF191816)
+private val KiAccent = Color(0xFFC99A36)
+private val KiAccentSoft = Color(0xFFE2B858)
+private val KiText = Color(0xFFE9E5DC)
+private val KiMuted = Color(0xFF918B7F)
+private val KiError = Color(0xFFD98266)
+private val KiBorder = Color(0xFF39352C)
+
+private val BeeColorScheme = darkColorScheme(
+    primary = KiAccent,
+    onPrimary = Color(0xFF090909),
+    secondary = KiAccentSoft,
+    onSecondary = Color(0xFF090909),
+    background = KiBackground,
+    onBackground = KiText,
+    surface = KiSurface,
+    onSurface = KiText,
+    surfaceVariant = KiSurfaceRaised,
+    onSurfaceVariant = KiMuted,
+    error = KiError,
+    onError = Color(0xFF090909),
+    outline = KiBorder,
+)
 
 private data class ChatMessage(val role: String, val content: String, val voicePrompt: Boolean = false)
 private data class ChatModel(val name: String, val parameterSize: String, val sizeBytes: Long)
@@ -166,10 +187,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(34, 42, 49)
-        window.navigationBarColor = android.graphics.Color.rgb(23, 25, 28)
+        window.statusBarColor = android.graphics.Color.rgb(9, 9, 9)
+        window.navigationBarColor = android.graphics.Color.rgb(9, 9, 9)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) window.decorView.systemUiVisibility = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
         setContent {
-            MaterialTheme {
+            MaterialTheme(colorScheme = BeeColorScheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = KiBackground) {
                     KiCompanionScreen(this)
                 }
@@ -185,7 +211,7 @@ private fun KiCompanionScreen(context: Context) {
     val token = remember { mutableStateOf(preferences.getString("token", "") ?: "") }
     val input = remember { mutableStateOf("") }
     val status = remember {
-        mutableStateOf(if (host.value.isBlank()) "Set up a connection to your PC" else "Ready to chat with Ki on your PC")
+        mutableStateOf(if (host.value.isBlank()) "Set up a connection to your PC" else "Ready to chat with Bee on your PC")
     }
     val statusIsError = remember { mutableStateOf(false) }
     val busy = remember { mutableStateOf(false) }
@@ -366,7 +392,7 @@ private fun KiCompanionScreen(context: Context) {
         input.value = ""
         attachment.value = null
         messages.add(ChatMessage("user", messageText, isVoicePrompt))
-        status.value = "Ki is thinking…"
+        status.value = "Bee is thinking…"
         statusIsError.value = false
         busy.value = true
         TotOverlayService.setActivity(context, "thinking")
@@ -384,18 +410,18 @@ private fun KiCompanionScreen(context: Context) {
                     )
                 }
                 messages.add(ChatMessage("assistant", answer))
-                status.value = "Ki replied"
+                status.value = "Bee replied"
                 if (selectedOutput in setOf("phone", "both")) {
                     if (ttsReady.value) {
                         val result = phoneTts.speak(answer, TextToSpeech.QUEUE_FLUSH, null, "ki-reply")
                         if (result == TextToSpeech.ERROR) {
-                            status.value = "Ki replied, but phone speech could not start."
+                            status.value = "Bee replied, but phone speech could not start."
                             statusIsError.value = true
                         } else {
                             phoneWillSpeak = true
                         }
                     } else {
-                        status.value = "Ki replied, but phone speech is not ready."
+                        status.value = "Bee replied, but phone speech is not ready."
                         statusIsError.value = true
                     }
                 }
@@ -461,10 +487,10 @@ private fun KiCompanionScreen(context: Context) {
         try {
             val hostAddress = sshHost.value.trim().ifBlank {
                 URI(normalizeHost(host.value)).host
-                    ?: throw IOException("Scan the SSH QR or pair Tot with Ki to find your PC's private address.")
+                    ?: throw IOException("Scan the SSH QR or pair Tot with Bee to find your PC's private address.")
             }
             if (!isAllowedPrivateBridgeAddress(hostAddress)) {
-                throw IOException("Use a private LAN or Tailscale IP from Ki's SSH QR.")
+                throw IOException("Use a private LAN or Tailscale IP from Bee's SSH QR.")
             }
             val projectsCommand =
                 "powershell.exe -NoLogo -NoExit -Command \"New-Item -ItemType Directory -Force -Path (Join-Path ${'$'}env:USERPROFILE Projects) | Out-Null; Set-Location (Join-Path ${'$'}env:USERPROFILE Projects)\""
@@ -494,13 +520,13 @@ private fun KiCompanionScreen(context: Context) {
 
     fun fetchVscodeSelection() {
         if (host.value.isBlank() || token.value.isBlank()) {
-            status.value = "Pair Tot with Ki before requesting VS Code context."
+            status.value = "Pair Tot with Bee before requesting VS Code context."
             statusIsError.value = true
             return
         }
         if (busy.value) return
         busy.value = true
-        status.value = "Requesting the copied VS Code selection from Ki…"
+        status.value = "Requesting the copied VS Code selection from Bee…"
         statusIsError.value = false
         scope.launch {
             try {
@@ -594,7 +620,7 @@ private fun KiCompanionScreen(context: Context) {
                     lastLoadedAgentIdleEvent.value = 0L
                 }
                 status.value = if (agentSessions.isEmpty()) {
-                    "No OpenCode sessions seen yet. Start OpenCode with Ki's monitor enabled."
+                    "No OpenCode sessions seen yet. Start OpenCode with Bee's monitor enabled."
                 } else {
                     "OpenCode activity loaded"
                 }
@@ -680,6 +706,9 @@ private fun KiCompanionScreen(context: Context) {
                 agentGitStatus.value = result.status
                 agentGitOutput.value = result.output
                 status.value = "Git ${operation.replace('_', ' ')} completed"
+                if (operation == "push") {
+                    TotOverlayService.setActivity(context, "synced")
+                }
             } catch (error: Exception) {
                 status.value = describeNetworkError(error)
                 statusIsError.value = true
@@ -706,11 +735,11 @@ private fun KiCompanionScreen(context: Context) {
                     recognizeImageText(selectedImage)
                 }
                 if (recognized.isBlank()) {
-                    status.value = "No readable text found. You can still send the image to Ki."
+                    status.value = "No readable text found. You can still send the image to Bee."
                 } else {
                     imageOcrText.value = recognized
                     showImageTextReview.value = true
-                    status.value = "Text found. Review it before sending to Ki."
+                    status.value = "Text found. Review it before sending to Bee."
                 }
             } catch (error: Exception) {
                 status.value = error.message ?: "Tot could not read text from that image."
@@ -916,7 +945,7 @@ private fun KiCompanionScreen(context: Context) {
             status.value = "QR scanned. Tap Test connection to finish pairing."
             statusIsError.value = false
         } catch (error: IOException) {
-            status.value = error.message ?: "That QR code is not a Ki pairing code."
+            status.value = error.message ?: "That QR code is not a Bee pairing code."
             statusIsError.value = true
         }
     }
@@ -936,7 +965,7 @@ private fun KiCompanionScreen(context: Context) {
             status.value = "SSH QR scanned. Review the host, username, and port before opening Termux."
             statusIsError.value = false
         } catch (error: IOException) {
-            status.value = error.message ?: "That is not a Ki SSH connection QR."
+            status.value = error.message ?: "That is not a Bee SSH connection QR."
             statusIsError.value = true
         }
     }
@@ -1001,7 +1030,7 @@ private fun KiCompanionScreen(context: Context) {
                     status.value = error.message ?: "Could not read that file."
                     statusIsError.value = true
                 } catch (error: SecurityException) {
-                    status.value = error.message ?: "Android did not allow Ki to read that file."
+                    status.value = error.message ?: "Android did not allow Bee to read that file."
                     statusIsError.value = true
                 }
             }
@@ -1066,11 +1095,7 @@ private fun KiCompanionScreen(context: Context) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF222A31), KiBackground, Color(0xFF141619)),
-                ),
-            )
+            .background(KiBackground)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1082,8 +1107,8 @@ private fun KiCompanionScreen(context: Context) {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
-                Text("Tot", color = KiText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("YOUR POCKET COMPANION", color = KiMuted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("TOT // BEE", color = KiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.5.sp)
+                Text("POCKET NODE  /  CONNECTED COMPANION", color = KiMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.4.sp)
             }
             TextButton(
                 enabled = !busy.value && !agentBusy.value,
@@ -1121,7 +1146,7 @@ private fun KiCompanionScreen(context: Context) {
         Button(
             onClick = { showConnectionsDialog.value = true },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(6.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = KiSurfaceRaised,
                 contentColor = KiText,
@@ -1143,7 +1168,7 @@ private fun KiCompanionScreen(context: Context) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(KiSurface)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 state = listState,
@@ -1167,7 +1192,7 @@ private fun KiCompanionScreen(context: Context) {
                         },
                         onDeleteVoice = {
                             messages.remove(message)
-                            status.value = "Removed from Tot on this phone. It may still be in Ki's PC chat."
+                            status.value = "Removed from Tot on this phone. It may still be in Bee's PC chat."
                             statusIsError.value = false
                         },
                     )
@@ -1180,7 +1205,7 @@ private fun KiCompanionScreen(context: Context) {
             if (selectedAttachment?.isImage == true) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = CardDefaults.cardColors(containerColor = KiSurfaceRaised),
                     border = BorderStroke(1.dp, KiAccent.copy(alpha = 0.22f)),
                 ) {
@@ -1234,16 +1259,16 @@ private fun KiCompanionScreen(context: Context) {
                                 submitPrompt(prompt, selectedAttachment)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(4.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = KiAccent,
-                                contentColor = Color(0xFF101417),
+                                contentColor = Color(0xFF090909),
                             ),
                         ) {
-                            Text("Ask Ki about image · uses PC", fontWeight = FontWeight.SemiBold)
+                            Text("Ask Bee about image · uses PC", fontWeight = FontWeight.SemiBold)
                         }
                         Text(
-                            "Read text stays on this phone. Sending the image to Ki uses your PC’s vision model.",
+                            "Read text stays on this phone. Sending the image to Bee uses your PC’s vision model.",
                             color = KiMuted,
                             fontSize = 10.sp,
                         )
@@ -1253,7 +1278,7 @@ private fun KiCompanionScreen(context: Context) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(4.dp))
                         .background(KiSurfaceRaised)
                         .padding(start = 12.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1311,7 +1336,7 @@ private fun KiCompanionScreen(context: Context) {
                 placeholder = { Text("Message Tot…", color = KiMuted) },
                 modifier = Modifier.weight(1f),
                 maxLines = 4,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = kiTextFieldColors(),
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1326,7 +1351,7 @@ private fun KiCompanionScreen(context: Context) {
                     contentPadding = ButtonDefaults.ContentPadding,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = KiAccent,
-                        contentColor = Color(0xFF101417),
+                        contentColor = Color(0xFF090909),
                         disabledContainerColor = KiSurfaceRaised,
                         disabledContentColor = KiMuted,
                     ),
@@ -1336,7 +1361,7 @@ private fun KiCompanionScreen(context: Context) {
             }
         }
         Text(
-            "Tot connects to Ki over trusted Wi-Fi or your private Tailscale network.",
+            "Tot connects to Bee over trusted Wi-Fi or your private Tailscale network.",
             color = KiMuted,
             fontSize = 11.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -1351,7 +1376,7 @@ private fun KiCompanionScreen(context: Context) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "This prompt was already sent. Editing sends your correction to Ki as a new message.",
+                        "This prompt was already sent. Editing sends your correction to Bee as a new message.",
                         color = KiMuted,
                         fontSize = 11.sp,
                     )
@@ -1403,10 +1428,10 @@ private fun KiCompanionScreen(context: Context) {
                             refreshChatModels()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = KiAccent, contentColor = Color(0xFF101417)),
+                        shape = RoundedCornerShape(6.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = KiAccent, contentColor = Color(0xFF090909)),
                     ) {
-                        Text(if (host.value.isBlank()) "Pair with Ki on PC" else "Manage Ki PC connection")
+                        Text(if (host.value.isBlank()) "Pair with Bee on PC" else "Manage Bee PC connection")
                     }
                     OutlinedButton(
                         enabled = host.value.isNotBlank() && token.value.isNotBlank(),
@@ -1415,7 +1440,7 @@ private fun KiCompanionScreen(context: Context) {
                             showProjectWorkspace.value = true
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = KiText),
                     ) {
                         Text("Browse Projects in Tot")
@@ -1426,7 +1451,7 @@ private fun KiCompanionScreen(context: Context) {
                             showSshDialog.value = true
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = KiText),
                     ) {
                         Text("Termux SSH · open Projects")
@@ -1437,7 +1462,7 @@ private fun KiCompanionScreen(context: Context) {
                             showVscodeTunnelDialog.value = true
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = KiText),
                     ) {
                         Text("Remote VS Code")
@@ -1571,7 +1596,7 @@ private fun KiCompanionScreen(context: Context) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Scan the separate SSH QR from Ki, or use the PC address from pairing. Tot copies a command that opens Termux and creates/opens %USERPROFILE%\\Projects on the PC. Paste and review it before running. OpenSSH Server must be enabled and reachable on your private network or Tailscale.",
+                        "Scan the separate SSH QR from Bee, or use the PC address from pairing. Tot copies a command that opens Termux and creates/opens %USERPROFILE%\\Projects on the PC. Paste and review it before running. OpenSSH Server must be enabled and reachable on your private network or Tailscale.",
                         color = KiMuted,
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
@@ -1581,12 +1606,12 @@ private fun KiCompanionScreen(context: Context) {
                             sshQrScanner.launch(
                                 ScanOptions()
                                     .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                    .setPrompt("Scan the separate SSH QR from Ki on your PC")
+                                    .setPrompt("Scan the separate SSH QR from Bee on your PC")
                                     .setBeepEnabled(false),
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
+                        shape = RoundedCornerShape(6.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = KiText),
                     ) {
                         Text("Scan SSH connection QR")
@@ -1642,7 +1667,7 @@ private fun KiCompanionScreen(context: Context) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Recognized on Tot. Edit it if needed; only this text will be sent to Ki.",
+                        "Recognized on Tot. Edit it if needed; only this text will be sent to Bee.",
                         color = KiMuted,
                         fontSize = 12.sp,
                     )
@@ -1667,7 +1692,7 @@ private fun KiCompanionScreen(context: Context) {
                         )
                     },
                 ) {
-                    Text("Send text to Ki", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                    Text("Send text to Bee", color = KiAccent, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {
@@ -1729,7 +1754,7 @@ private fun KiCompanionScreen(context: Context) {
                     }
                     if (agentSessions.isEmpty()) {
                         Text(
-                            "No sessions yet. Enable the OpenCode monitor on Ki's PC, then restart OpenCode.",
+                            "No sessions yet. Enable the OpenCode monitor on Bee's PC, then restart OpenCode.",
                             color = KiMuted,
                             fontSize = 12.sp,
                         )
@@ -1747,7 +1772,7 @@ private fun KiCompanionScreen(context: Context) {
                                     agentGitOutput.value = ""
                                     loadAgentMessages(session.id)
                                 },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(4.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (selectedAgent.value?.id == session.id) KiSurfaceRaised else KiBackground,
                             ),
@@ -1776,7 +1801,7 @@ private fun KiCompanionScreen(context: Context) {
                         if (sessionEvents.isNotEmpty()) {
                             Text("Recent activity", color = KiText, fontWeight = FontWeight.SemiBold)
                             Card(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 colors = CardDefaults.cardColors(containerColor = KiBackground),
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                             ) {
@@ -1863,7 +1888,7 @@ private fun KiCompanionScreen(context: Context) {
                             }
                             if (agentGitStatus.value.isNotBlank()) {
                                 Card(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(4.dp),
                                     colors = CardDefaults.cardColors(containerColor = KiBackground),
                                 ) {
                                     Column(
@@ -1886,7 +1911,7 @@ private fun KiCompanionScreen(context: Context) {
                         agentMessages.takeLast(8).forEach { message ->
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 colors = CardDefaults.cardColors(
                                     containerColor = if (message.role == "assistant") KiSurfaceRaised else KiBackground,
                                 ),
@@ -1919,7 +1944,7 @@ private fun KiCompanionScreen(context: Context) {
                             Text("Waiting for permission", color = KiText, fontWeight = FontWeight.SemiBold)
                             pending.forEach { permission ->
                                 Card(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(4.dp),
                                     colors = CardDefaults.cardColors(containerColor = KiSurfaceRaised),
                                     border = BorderStroke(1.dp, KiError.copy(alpha = 0.3f)),
                                 ) {
@@ -1967,10 +1992,10 @@ private fun KiCompanionScreen(context: Context) {
                                 sendAgentAction("answer", selected.id, text = agentInput.value.trim())
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(4.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = KiAccent,
-                                contentColor = Color(0xFF101417),
+                                contentColor = Color(0xFF090909),
                             ),
                         ) { Text("Send to OpenCode") }
                     }
@@ -2080,13 +2105,13 @@ private fun KiCompanionScreen(context: Context) {
         AlertDialog(
             onDismissRequest = { showPairingHelp.value = false },
             containerColor = KiSurface,
-            title = { Text("Connect to Ki on your PC", color = KiText) },
+            title = { Text("Connect to Bee on your PC", color = KiText) },
             text = {
                 Text(
-                    "1. On the PC, open Ki → Dashboard → Device & activity → Phone companion.\n\n" +
+                    "1. On the PC, open Bee → Dashboard → Device & activity → Phone companion.\n\n" +
                         "2. Tap Scan QR here and point your camera at the code shown by the PC dashboard. You can also enter the address and pairing token manually.\n\n" +
                             "3. Connect both devices to the same trusted Wi-Fi/hotspot, or install Tailscale on both and sign in to the same private tailnet. Allow Python through the Windows private-network firewall, then tap Test connection.\n\n" +
-                            "USB file-transfer mode does not create a network connection. Do not open or forward Ki's port to the public internet. The Wi-Fi connection uses HTTP, so use only a trusted network; Tailscale encrypts traffic between your devices.",
+                            "USB file-transfer mode does not create a network connection. Do not open or forward Bee's port to the public internet. The Wi-Fi connection uses HTTP, so use only a trusted network; Tailscale encrypts traffic between your devices.",
                     color = KiMuted,
                 )
             },
@@ -2100,15 +2125,21 @@ private fun KiCompanionScreen(context: Context) {
 
     if (showSettings.value) {
         AlertDialog(
+            modifier = Modifier.fillMaxWidth(0.96f),
+            shape = RoundedCornerShape(6.dp),
+            properties = DialogProperties(usePlatformDefaultWidth = false),
             onDismissRequest = { showSettings.value = false },
             containerColor = KiSurface,
             title = { Text("Settings", color = KiText, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
-                    modifier = Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.68f).dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("PC CONNECTION", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("PC CONNECTION", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.8.sp)
                     ConnectionCard(
                         host = host.value,
                         token = token.value,
@@ -2125,7 +2156,7 @@ private fun KiCompanionScreen(context: Context) {
                             qrScanner.launch(
                                 ScanOptions()
                                     .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                    .setPrompt("Scan the QR code from Ki on your PC")
+                                    .setPrompt("Scan the QR code from Bee on your PC")
                                     .setBeepEnabled(false),
                             )
                         },
@@ -2147,17 +2178,16 @@ private fun KiCompanionScreen(context: Context) {
                             }
                         },
                     )
-                    Text("LOCAL CHAT MODEL", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("LOCAL CHAT MODEL", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.8.sp)
                     Text(
-                        "Tot uses free, locally installed Ollama models. Only small models are listed; Ki switches its selected model when needed.",
+                        "Tot uses free, locally installed Ollama models. Only small models are listed; Bee switches its selected model when needed.",
                         color = KiMuted,
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
                     )
-                    Text("WHO'S WHO", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("WHO'S WHO", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.8.sp)
                     Text(
-                        "Tot is your expressive Android companion: it lives on your phone, helps with chat, voice, images, and Termux shortcuts, and shares requests with your paired PC.\n\n" +
-                            "Ki is your Windows assistant: it runs local models and PC features on your laptop. Tot does not independently control the PC; Ki phone access and Windows approvals stay in your hands.",
+                        "TOT  /  Phone companion for chat, voice, images, and Termux.\nBEE  /  PC companion for local models and desktop tools.\nPAIR  /  Share requests while keeping PC access in your control.",
                         color = KiMuted,
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
@@ -2228,7 +2258,7 @@ private fun KiCompanionScreen(context: Context) {
                     if (chatModels.isEmpty()) {
                         Text(
                             if (host.value.isBlank() || token.value.isBlank()) {
-                                "Pair Tot with Ki first, then refresh to see models installed on the PC."
+                                "Pair Tot with Bee first, then refresh to see models installed on the PC."
                             } else {
                                 "No compatible model listed. On the PC, run `ollama pull qwen3:0.6b` or `ollama pull llama3.2:1b`, then refresh."
                             },
@@ -2236,7 +2266,7 @@ private fun KiCompanionScreen(context: Context) {
                             fontSize = 10.sp,
                         )
                     }
-                    Text("VOICE INPUT", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("VOICE INPUT", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.8.sp)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -2258,7 +2288,7 @@ private fun KiCompanionScreen(context: Context) {
                             },
                         )
                     }
-                    Text("SPEAK REPLIES", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                    Text("SPEAK REPLIES", color = KiAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.8.sp)
                     listOf(
                         "both" to "Phone and Windows PC",
                         "phone" to "Phone only",
@@ -2283,7 +2313,7 @@ private fun KiCompanionScreen(context: Context) {
                         }
                     }
                     Text(
-                        "Text replies appear in this app and Ki's Windows chat. Spoken replies use Android text-to-speech or Ki's selected Windows voice.",
+                        "Text replies appear in this app and Bee's Windows chat. Spoken replies use Android text-to-speech or Bee's selected Windows voice.",
                         color = KiMuted,
                         fontSize = 11.sp,
                     )
@@ -2325,7 +2355,7 @@ private fun KiCompanionScreen(context: Context) {
                         }
                     }
                     Text(
-                        "Ki downloads the APK from this project's GitHub Releases. Android will ask you to confirm installation.",
+                        "Bee downloads the APK from this project's GitHub Releases. Android will ask you to confirm installation.",
                         color = KiMuted,
                         fontSize = 12.sp,
                     )
@@ -2539,7 +2569,7 @@ private fun ProjectWorkspaceDialog(
 
     LaunchedEffect(hostValue, token) {
         if (hostValue.isBlank() || token.isBlank()) {
-            problem.value = "Pair Tot with Ki before browsing Projects."
+            problem.value = "Pair Tot with Bee before browsing Projects."
         } else {
             loadDirectory("")
         }
@@ -2623,7 +2653,7 @@ private fun ProjectWorkspaceDialog(
                                         line.ifEmpty { " " },
                                         color = when {
                                             line.startsWith("+++") || line.startsWith("---") -> KiAccent
-                                            line.startsWith("+") -> Color(0xFF9FE8B5)
+                                            line.startsWith("+") -> Color(0xFFA6BF78)
                                             line.startsWith("-") -> KiError
                                             else -> KiText
                                         },
@@ -2713,7 +2743,7 @@ private fun ProjectWorkspaceDialog(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(4.dp))
                                             .background(KiBackground)
                                             .clickable(enabled = !loading.value && (entry.isDirectory || entry.editable)) {
                                                 if (entry.isDirectory) {
@@ -2813,10 +2843,10 @@ private fun TotWakeCard(
             }
             Button(
                 onClick = onClick,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isAwake) KiSurfaceRaised else KiAccent,
-                    contentColor = if (isAwake) KiText else Color(0xFF101417),
+                    contentColor = if (isAwake) KiText else Color(0xFF090909),
                 ),
             ) {
                 Text(
@@ -2833,7 +2863,7 @@ private fun TotWakeCard(
 private fun ConnectionStatusCard(status: String, isError: Boolean, isThinking: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = KiSurface),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
     ) {
@@ -2847,9 +2877,9 @@ private fun ConnectionStatusCard(status: String, isError: Boolean, isThinking: B
                     .background(if (isError) KiError else KiAccent),
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("KI · WINDOWS PC", color = KiAccent, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                Text("BEE · DESKTOP", color = KiAccent, fontSize = 9.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (isThinking) "Ki is thinking…" else status,
+                    if (isThinking) "Bee is thinking…" else status,
                     color = if (isError) KiError else KiText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -2872,7 +2902,7 @@ private fun ConnectionCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(8.dp),
         colors = CardDefaults.cardColors(containerColor = KiSurface),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
     ) {
@@ -2891,10 +2921,10 @@ private fun ConnectionCard(
             Button(
                 onClick = onScan,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = KiAccent,
-                    contentColor = Color(0xFF101417),
+                    contentColor = Color(0xFF090909),
                 ),
             ) {
                 Text("Scan PC pairing QR")
@@ -2906,7 +2936,7 @@ private fun ConnectionCard(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = kiTextFieldColors(),
             )
             OutlinedTextField(
@@ -2916,17 +2946,17 @@ private fun ConnectionCard(
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = kiTextFieldColors(),
             )
             Button(
                 enabled = !busy && host.isNotBlank() && token.isNotBlank(),
                 onClick = onTest,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(13.dp),
+                shape = RoundedCornerShape(6.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = KiAccent,
-                    contentColor = Color(0xFF101417),
+                    contentColor = Color(0xFF090909),
                     disabledContainerColor = KiSurfaceRaised,
                     disabledContentColor = KiMuted,
                 ),
@@ -2948,9 +2978,9 @@ private fun EmptyChatCard(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Chat with Ki from anywhere.", color = KiText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text("Chat with Bee from anywhere.", color = KiText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            "Connect to Ki on your PC, then send a message to start chatting.",
+            "Connect to Bee on your PC, then send a message to start chatting.",
             color = KiMuted,
             fontSize = 13.sp,
             lineHeight = 19.sp,
@@ -2974,11 +3004,11 @@ private fun MessageBubble(
             modifier = Modifier
                 .widthInCompat()
                 .clip(RoundedCornerShape(17.dp))
-                .background(if (isUser) Color(0xFF34434B) else KiSurfaceRaised),
+                .background(if (isUser) Color(0xFF3B2A17) else KiSurfaceRaised),
         ) {
             Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp)) {
                 Text(
-                    if (isUser) "YOU" else "KI",
+                    if (isUser) "YOU" else "BEE",
                     color = if (isUser) KiAccent else KiMuted,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
@@ -3012,18 +3042,18 @@ private fun kiTextFieldColors() = androidx.compose.material3.TextFieldDefaults.c
     focusedContainerColor = KiSurfaceRaised,
     unfocusedContainerColor = KiSurfaceRaised,
     focusedIndicatorColor = KiAccent,
-    unfocusedIndicatorColor = Color(0xFF454D55),
+    unfocusedIndicatorColor = Color(0xFF574326),
     cursorColor = KiAccent,
     focusedLabelColor = KiAccent,
     unfocusedLabelColor = KiMuted,
 )
 
 private fun parsePairingCode(contents: String): Pair<String, String> {
-    if (contents.length > 2_048) throw IOException("That QR code is too large to be a Ki pairing code.")
+    if (contents.length > 2_048) throw IOException("That QR code is too large to be a Bee pairing code.")
     val pairing = try {
         JSONObject(contents)
     } catch (error: JSONException) {
-        throw IOException("That QR code is not a Ki pairing code.", error)
+        throw IOException("That QR code is not a Bee pairing code.", error)
     }
     val host = pairing.optString("host").trim().trimEnd('/')
     val token = pairing.optString("token").trim()
@@ -3035,7 +3065,7 @@ private fun parsePairingCode(contents: String): Pair<String, String> {
     if (uri.scheme != "http" || uri.port != 8765 || uri.rawUserInfo != null ||
         uri.rawQuery != null || uri.rawFragment != null || uri.rawPath !in listOf("", "/")
     ) {
-        throw IOException("Use a Ki pairing QR code for the local PC bridge.")
+        throw IOException("Use a Bee pairing QR code for the local PC bridge.")
     }
     if (!isAllowedPrivateBridgeAddress(uri.host.orEmpty())) {
         throw IOException("The QR code must point to a private local-network or Tailscale address.")
@@ -3049,7 +3079,7 @@ private fun parseSshQr(contents: String): SshConnectionInfo {
     val payload = try {
         JSONObject(contents)
     } catch (error: JSONException) {
-        throw IOException("That QR code is not a Ki SSH connection code.", error)
+        throw IOException("That QR code is not a Bee SSH connection code.", error)
     }
     if (
         payload.length() != 4 ||
@@ -3058,7 +3088,7 @@ private fun parseSshQr(contents: String): SshConnectionInfo {
         !payload.has("username") ||
         !payload.has("port")
     ) {
-        throw IOException("The SSH QR must contain only a host, username, port, and Ki SSH code marker.")
+        throw IOException("The SSH QR must contain only a host, username, port, and Bee SSH code marker.")
     }
     val host = payload.optString("host").trim()
     val username = payload.optString("username").trim()
@@ -3069,7 +3099,7 @@ private fun parseSshQr(contents: String): SshConnectionInfo {
         else -> null
     }
     if (payload.optString("type") != "ki-ssh") {
-        throw IOException("Scan the separate SSH connection QR shown in Ki's PC dialog.")
+        throw IOException("Scan the separate SSH connection QR shown in Bee's PC dialog.")
     }
     if (!isAllowedPrivateBridgeAddress(host)) {
         throw IOException("The SSH QR must use a private LAN or Tailscale IPv4 address.")
@@ -3106,18 +3136,18 @@ private fun parseVscodeTunnelUrl(value: String): Uri? {
 
 internal fun normalizeHost(value: String): String {
     val host = value.trim().trimEnd('/')
-    if (host.isEmpty()) throw IOException("Enter the PC address shown in Ki's dashboard.")
-    if (!host.startsWith("http://")) throw IOException("Enter the full http:// address shown in Ki's dashboard.")
+    if (host.isEmpty()) throw IOException("Enter the PC address shown in Bee's dashboard.")
+    if (!host.startsWith("http://")) throw IOException("Enter the full http:// address shown in Bee's dashboard.")
     val uri = try {
         URI(host)
     } catch (error: URISyntaxException) {
-        throw IOException("Enter a valid PC address shown in Ki's dashboard.", error)
+        throw IOException("Enter a valid PC address shown in Bee's dashboard.", error)
     }
     if (uri.port != 8765 || uri.rawUserInfo != null || uri.rawQuery != null ||
         uri.rawFragment != null || uri.rawPath !in listOf("", "/") ||
         !isAllowedPrivateBridgeAddress(uri.host.orEmpty())
     ) {
-        throw IOException("Use the private local-network or Tailscale address shown in Ki's dashboard.")
+        throw IOException("Use the private local-network or Tailscale address shown in Bee's dashboard.")
     }
     return host
 }
@@ -3146,7 +3176,7 @@ private fun checkConnection(hostValue: String, token: String): String {
         if (!response.optBoolean("model_available", true)) {
             throw IOException(response.optString("error", "The PC is missing a compatible local chat model."))
         }
-        return "Connected to Ki and Ollama."
+        return "Connected to Bee and Ollama."
     } finally {
         connection.disconnect()
     }
@@ -3186,9 +3216,9 @@ private fun sendChat(
         val code = connection.responseCode
         val responseText = readResponse(connection, code)
         val response = JSONObject(responseText)
-        if (code !in 200..299) throw IOException(response.optString("error", "Ki could not answer (HTTP $code)."))
+        if (code !in 200..299) throw IOException(response.optString("error", "Bee could not answer (HTTP $code)."))
         return response.optString("answer").takeIf { it.isNotBlank() }
-            ?: throw IOException("Ki returned an empty reply.")
+            ?: throw IOException("Bee returned an empty reply.")
     } finally {
         connection.disconnect()
     }
@@ -3229,7 +3259,7 @@ private fun fetchVscodeContext(hostValue: String, token: String): String {
             throw IOException(response.optString("error", "Could not read the copied VS Code selection (HTTP $code)."))
         }
         return response.optString("text").takeIf { it.isNotBlank() }
-            ?: throw IOException("Ki returned an empty VS Code selection.")
+            ?: throw IOException("Bee returned an empty VS Code selection.")
     } finally {
         connection.disconnect()
     }
@@ -3271,7 +3301,7 @@ private fun fetchProjectFile(hostValue: String, token: String, path: String): Pr
     val content = response.optString("content")
     val revision = response.optString("sha256")
     if (filePath.isBlank() || !revision.matches(Regex("[a-fA-F0-9]{64}"))) {
-        throw IOException("Ki returned incomplete project file details.")
+        throw IOException("Bee returned incomplete project file details.")
     }
     return ProjectFile(filePath, content, revision)
 }
@@ -3291,7 +3321,7 @@ private fun previewProjectFile(
     )
     val revision = response.optString("sha256")
     if (!revision.matches(Regex("[a-fA-F0-9]{64}"))) {
-        throw IOException("Ki returned an invalid project file revision.")
+        throw IOException("Bee returned an invalid project file revision.")
     }
     return ProjectPreview(response.optString("diff"), revision)
 }
@@ -3314,7 +3344,7 @@ private fun saveProjectFile(
             .put("expected_sha256", expectedSha256),
     )
     return response.optString("path").takeIf(String::isNotBlank)
-        ?: throw IOException("Ki saved the project file but returned no file path.")
+        ?: throw IOException("Bee saved the project file but returned no file path.")
 }
 
 private fun projectFileRequest(file: ProjectFile, content: String): JSONObject = JSONObject()
@@ -3520,7 +3550,7 @@ private fun sendAgentGitAction(
 internal fun readResponse(connection: HttpURLConnection, status: Int): String {
     val stream = if (status in 200..299) connection.inputStream else connection.errorStream
     return stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-        ?: throw IOException("Ki returned an empty response (HTTP $status).")
+        ?: throw IOException("Bee returned an empty response (HTTP $status).")
 }
 
 internal fun openConnection(address: String, token: String, method: String): HttpURLConnection {
@@ -3537,9 +3567,9 @@ private fun describeNetworkError(error: Exception): String {
     var current: Throwable? = error
     while (current != null) {
         when (current) {
-            is UnknownHostException -> return "Can't find that PC address. Check the IP shown in Ki's dashboard."
-            is ConnectException -> return "Can't reach the PC. Check the Wi-Fi, Ki's Phone companion switch, and Windows private-network firewall."
-            is SocketTimeoutException -> return "Ki timed out. Check the connection; if chat was generating, wait and try again."
+            is UnknownHostException -> return "Can't find that PC address. Check the IP shown in Bee's dashboard."
+            is ConnectException -> return "Can't reach the PC. Check the Wi-Fi, Bee's Phone companion switch, and Windows private-network firewall."
+            is SocketTimeoutException -> return "Bee timed out. Check the connection; if chat was generating, wait and try again."
         }
         current = current.cause
     }

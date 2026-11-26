@@ -1,3 +1,5 @@
+"""Windows OpenSSH service inspection and management."""
+
 from __future__ import annotations
 
 import base64
@@ -155,7 +157,7 @@ class OpenSSHManager(QObject):
             if not status.installed:
                 raise RuntimeError(
                     "Windows OpenSSH Server is not installed. Install it from Settings → System → Optional features, "
-                    "then reopen Ki's phone companion."
+                    "then reopen Bee's phone companion."
                 )
             if action == "stop" and not status.running:
                 message = "OpenSSH Server is already stopped."
@@ -167,9 +169,9 @@ class OpenSSHManager(QObject):
                         "if ($defaultRule) { $defaultRule | Disable-NetFirewallRule }\n"
                         "Get-NetFirewallRule -Name 'KiCompanion-OpenSSH-Private' -ErrorAction SilentlyContinue | Remove-NetFirewallRule\n"
                         "Get-NetFirewallRule -Name 'KiCompanion-OpenSSH-Tailscale' -ErrorAction SilentlyContinue | Remove-NetFirewallRule\n"
-                        "New-NetFirewallRule -Name 'KiCompanion-OpenSSH-Private' -DisplayName 'Ki Companion SSH · Private networks' "
+                        "New-NetFirewallRule -Name 'KiCompanion-OpenSSH-Private' -DisplayName 'Bee Companion SSH · Private networks' "
                         f"-Direction Inbound -Action Allow -Protocol TCP -LocalPort {port} -RemoteAddress LocalSubnet -Profile Private | Out-Null\n"
-                        "New-NetFirewallRule -Name 'KiCompanion-OpenSSH-Tailscale' -DisplayName 'Ki Companion SSH · Tailscale' "
+                        "New-NetFirewallRule -Name 'KiCompanion-OpenSSH-Tailscale' -DisplayName 'Bee Companion SSH · Tailscale' "
                         f"-Direction Inbound -Action Allow -Protocol TCP -LocalPort {port} -RemoteAddress '100.64.0.0/10' -Profile Any | Out-Null\n"
                         "Start-Service -Name sshd\n"
                         "if ((Get-Service -Name sshd).Status -ne 'Running') { throw 'OpenSSH Server did not start.' }\n"

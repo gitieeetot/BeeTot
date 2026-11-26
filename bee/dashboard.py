@@ -1,3 +1,5 @@
+"""Dashboard pages, settings dialogs, and desktop integrations."""
+
 from __future__ import annotations
 
 import ipaddress
@@ -46,7 +48,7 @@ class ClickableTile(QFrame):
             return
         super().mousePressEvent(event)
 
-class KiSummaryDialog(QDialog):
+class BeeSummaryDialog(QDialog):
     """Local event summary and entry point to read-only file analysis."""
 
     analyze_requested = Signal()
@@ -55,7 +57,7 @@ class KiSummaryDialog(QDialog):
         super().__init__(parent)
         self.monitor = monitor
         self.wants_file_analysis = False
-        self.setWindowTitle("Ki Summary")
+        self.setWindowTitle("Bee Summary")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint)
         self.setMinimumSize(420, 430)
         self.resize(520, 520)
@@ -72,7 +74,7 @@ class KiSummaryDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 14)
         layout.setSpacing(10)
-        heading = QLabel("Ki Summary")
+        heading = QLabel("Bee Summary")
         heading.setStyleSheet("font-size:20px; font-weight:700;")
         layout.addWidget(heading)
         self.summary = QLabel()
@@ -100,12 +102,12 @@ class KiSummaryDialog(QDialog):
         self.activity_list.setReadOnly(True)
         self.activity_list.setPlaceholderText("OpenCode activity appears here after you start a session.")
         layout.addWidget(self.activity_list, 1)
-        note = QLabel("Ki shares session names, project names, tool labels, and pending permission details with the paired phone. Agent messages are read only when requested.")
+        note = QLabel("Bee shares session names, project names, tool labels, and pending permission details with the paired phone. Agent messages are read only when requested.")
         note.setObjectName("muted")
         note.setWordWrap(True)
         layout.addWidget(note)
         buttons = QHBoxLayout()
-        self.analyze_button = QPushButton("Analyze files with Ki")
+        self.analyze_button = QPushButton("Analyze files with Bee")
         self.analyze_button.setObjectName("accent")
         self.analyze_button.clicked.connect(self.request_file_analysis)
         buttons.addWidget(self.analyze_button)
@@ -144,10 +146,10 @@ class KiSummaryDialog(QDialog):
         for key, value in counts.items():
             self.metric_labels[key].setText(f"{value}\n{metric_names[key]}")
         self.summary.setText(
-            f"Recent activity: {len(events)} event labels received during this Ki run. "
+            f"Recent activity: {len(events)} event labels received during this Bee run. "
             "This is a summary of event labels, not OpenCode's code or conversation."
             if events else
-            "No OpenCode activity has reached Ki yet. Start OpenCode from the Ki_Companion folder while monitoring is on."
+            "No OpenCode activity has reached Bee yet. Start OpenCode from the Bee_Companion folder while monitoring is on."
         )
         event_labels = {
             "session.created": "Session started",
@@ -178,7 +180,7 @@ class GitToolsDialog(QDialog):
     def __init__(self, folder, report_type="status", parent=None):
         super().__init__(parent)
         self.folder = Path(folder)
-        self.setWindowTitle("Ki · Git tools")
+        self.setWindowTitle("Bee · Git tools")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint)
         self.setMinimumSize(400, 340)
         self.resize(620, 480)
@@ -219,7 +221,7 @@ class GitToolsDialog(QDialog):
         self.output.setReadOnly(True)
         self.output.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         layout.addWidget(self.output, 1)
-        note = QLabel("Ki only reads Git information here. It does not stage, commit, push, or change files.")
+        note = QLabel("Bee only reads Git information here. It does not stage, commit, push, or change files.")
         note.setObjectName("muted")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -246,7 +248,7 @@ class GitToolsDialog(QDialog):
         except subprocess.TimeoutExpired:
             return "Git did not respond within 6 seconds. Try refreshing in a moment."
         except OSError as error:
-            return f"Ki could not run Git: {error}"
+            return f"Bee could not run Git: {error}"
         output = (result.stdout or result.stderr).strip()
         if result.returncode:
             return output or f"Git exited with code {result.returncode}."
@@ -273,12 +275,13 @@ class GitToolsDialog(QDialog):
         self.output.setPlainText(report)
 
 class PhoneCompanionDialog(QDialog):
-    def __init__(self, bridge, ssh_manager, parent=None):
+    def __init__(self, bridge, ssh_manager, dashboard, parent=None):
         super().__init__(parent)
         self.bridge = bridge
         self.ssh_manager = ssh_manager
+        self.dashboard = dashboard
         self.ssh_settings = QSettings("Ki", "KiDesktopAssistant")
-        self.setWindowTitle("Ki phone companion")
+        self.setWindowTitle("Bee phone companion")
         self.setMinimumSize(460, 720)
         self.setStyleSheet("""
             QDialog { background:#30343a; color:#f2f4f6; }
@@ -308,7 +311,7 @@ class PhoneCompanionDialog(QDialog):
         content_layout.addWidget(title)
         explanation = QLabel(
             "Use the same trusted Wi-Fi/hotspot, or install Tailscale on both devices and sign in to the same private tailnet. "
-            "Open Settings → PC connection in Ki Companion and scan the QR code below. Choose the matching private address. "
+            "Open Settings → PC connection in Bee Companion and scan the QR code below. Choose the matching private address. "
             "If Windows asks, allow Python on private networks only."
         )
         explanation.setWordWrap(True)
@@ -317,7 +320,27 @@ class PhoneCompanionDialog(QDialog):
         self.status_label = QLabel()
         self.status_label.setWordWrap(True)
         content_layout.addWidget(self.status_label)
-        content_layout.addWidget(QLabel("Scan this code in Ki Companion to pair:"))
+        opencode_card = QFrame()
+        opencode_card.setObjectName("connectionCard")
+        opencode_layout = QVBoxLayout(opencode_card)
+        opencode_title = QLabel("OpenCode · local agent")
+        opencode_title.setObjectName("cardTitle")
+        opencode_layout.addWidget(opencode_title)
+        self.opencode_status_label = QLabel()
+        self.opencode_status_label.setWordWrap(True)
+        self.opencode_status_label.setObjectName("muted")
+        opencode_layout.addWidget(self.opencode_status_label)
+        opencode_actions = QHBoxLayout()
+        opencode_details_button = QPushButton("OpenCode details")
+        opencode_details_button.clicked.connect(self.dashboard.show_agent_status)
+        opencode_actions.addWidget(opencode_details_button)
+        self.opencode_monitor_button = QPushButton()
+        self.opencode_monitor_button.clicked.connect(self.toggle_opencode_monitor)
+        opencode_actions.addWidget(self.opencode_monitor_button)
+        opencode_layout.addLayout(opencode_actions)
+        content_layout.addWidget(opencode_card)
+        self.refresh_opencode_card()
+        content_layout.addWidget(QLabel("Scan this code in Bee Companion to pair:"))
         self.qr_label = QLabel()
         self.qr_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.qr_label.setFixedSize(240, 240)
@@ -336,8 +359,8 @@ class PhoneCompanionDialog(QDialog):
         self.token_label.setWordWrap(True)
         content_layout.addWidget(self.token_label)
         warning = QLabel(
-            "Security: Ki never binds to a public interface. Use trusted Wi-Fi or Tailscale; Tailscale encrypts traffic between your devices. "
-            "Do not port-forward Ki's port. The pairing token protects every phone action; disable phone access when finished."
+            "Security: Bee never binds to a public interface. Use trusted Wi-Fi or Tailscale; Tailscale encrypts traffic between your devices. "
+            "Do not port-forward Bee's port. The pairing token protects every phone action; disable phone access when finished."
         )
         warning.setWordWrap(True)
         warning.setStyleSheet("color:#e7b96e;")
@@ -350,7 +373,7 @@ class PhoneCompanionDialog(QDialog):
         self.ssh_status_label.setObjectName("muted")
         self.ssh_status_label.setWordWrap(True)
         content_layout.addWidget(self.ssh_status_label)
-        self.ssh_start_on_launch = QCheckBox("Start OpenSSH Server when Ki opens")
+        self.ssh_start_on_launch = QCheckBox("Start OpenSSH Server when Bee opens")
         self.ssh_start_on_launch.setChecked(self.ssh_settings.value("start_ssh_with_ki", False, type=bool))
         self.ssh_start_on_launch.toggled.connect(self.toggle_ssh_start_on_launch)
         content_layout.addWidget(self.ssh_start_on_launch)
@@ -376,7 +399,7 @@ class PhoneCompanionDialog(QDialog):
         content_layout.addWidget(self.ssh_qr_label, alignment=Qt.AlignmentFlag.AlignCenter)
         self.ssh_qr_help = QLabel(
             "Scan this separate QR in Tot to prepare a Termux command. It contains only the private PC address, "
-            "username, and port—never a password, key, or Ki pairing token. Review the command before running it."
+            "username, and port—never a password, key, or Bee pairing token. Review the command before running it."
         )
         self.ssh_qr_help.setObjectName("muted")
         self.ssh_qr_help.setWordWrap(True)
@@ -405,6 +428,18 @@ class PhoneCompanionDialog(QDialog):
         self.ssh_username.textChanged.connect(self.persist_ssh_inputs)
         self.ssh_port.textChanged.connect(self.persist_ssh_inputs)
         self.refresh_state()
+
+    def refresh_opencode_card(self):
+        self.dashboard.refresh_agent_status()
+        self.opencode_status_label.setText(self.dashboard.agent_value.text())
+        monitor = self.dashboard.agent_monitor
+        self.opencode_monitor_button.setText(
+            "Disconnect monitor" if monitor and monitor.enabled else "Connect monitor"
+        )
+
+    def toggle_opencode_monitor(self):
+        self.dashboard.toggle_agent_monitor()
+        self.refresh_opencode_card()
 
     def refresh_state(self):
         if self.bridge.enabled:
@@ -446,7 +481,7 @@ class PhoneCompanionDialog(QDialog):
             self.ssh_status_label.setText(f"SSH status could not be checked: {status.error}")
         elif not status.installed:
             self.ssh_status_label.setText(
-                "Windows OpenSSH Server is not installed. Ki has the SSH client, but Termux needs the PC server. "
+                "Windows OpenSSH Server is not installed. Bee has the SSH client, but Termux needs the PC server. "
                 "Install OpenSSH Server in Windows Settings → System → Optional features."
             )
         else:
@@ -544,7 +579,7 @@ class PhoneCompanionDialog(QDialog):
             if self.current_ssh_port() is None:
                 self.ssh_start_on_launch.setChecked(False)
                 self.ssh_settings.setValue("start_ssh_with_ki", False)
-                QMessageBox.warning(self, "Invalid SSH port", "Enter a port between 1 and 65535 before enabling start-with-Ki.")
+                QMessageBox.warning(self, "Invalid SSH port", "Enter a port between 1 and 65535 before enabling start-with-Bee.")
                 return
             status = self.ssh_manager.status()
             if not status.installed:
@@ -553,7 +588,7 @@ class PhoneCompanionDialog(QDialog):
                 QMessageBox.warning(
                     self,
                     "OpenSSH Server is not installed",
-                    "Install Windows OpenSSH Server before enabling start-with-Ki.",
+                    "Install Windows OpenSSH Server before enabling start-with-Bee.",
                 )
             elif not status.running or not self.ssh_settings.value("ssh_firewall_configured", False, type=bool):
                 self.start_ssh_server()
@@ -624,13 +659,13 @@ class PhoneCompanionDialog(QDialog):
 
 
 class DashboardAudioSettingsDialog(QDialog):
-    """One dashboard page for Ki's listening and speech preferences."""
+    """One dashboard page for Bee's listening and speech preferences."""
 
     def __init__(self, chat, parent=None, quit_callback=None):
         super().__init__(parent)
         self.chat = chat
         self.quit_callback = quit_callback
-        self.setWindowTitle("Ki · Voice and sound")
+        self.setWindowTitle("Bee · Voice and sound")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint)
         self.setMinimumSize(380, 460)
         self.resize(480, 660)
@@ -661,7 +696,7 @@ class DashboardAudioSettingsDialog(QDialog):
         title = QLabel("Voice & sound")
         title.setStyleSheet("font-size:20px; font-weight:700;")
         root.addWidget(title)
-        intro = QLabel("Choose what Ki hears and how Ki speaks. Audio capture is off unless you start Talk or ambient listening.")
+        intro = QLabel("Choose what Bee hears and how Bee speaks. Audio capture is off unless you start Talk or ambient listening.")
         intro.setObjectName("muted")
         intro.setWordWrap(True)
         root.addWidget(intro)
@@ -682,6 +717,8 @@ class DashboardAudioSettingsDialog(QDialog):
         listen_card, listen_layout = self.make_card("Listening")
         explanation = QLabel("Ambient mode keeps listening until you stop it. Transcripts go into chat for review and are never sent automatically.")
         explanation.setObjectName("muted")
+        if sys.platform != "win32":
+            explanation.setText("Ambient mode listens through the selected microphone. System audio capture is currently supported on Windows only.")
         explanation.setWordWrap(True)
         listen_layout.addWidget(explanation)
         self.mic_level = QProgressBar()
@@ -692,8 +729,9 @@ class DashboardAudioSettingsDialog(QDialog):
         listen_layout.addWidget(QLabel("Audio source"))
         self.source = QComboBox()
         self.source.addItem("Microphone · nearby voices", "microphone")
-        self.source.addItem("Laptop sound · all system audio", "laptop")
-        self.source.addItem("Both microphone and laptop sound", "both")
+        if sys.platform == "win32":
+            self.source.addItem("Laptop sound · all system audio", "laptop")
+            self.source.addItem("Both microphone and laptop sound", "both")
         self.source.setCurrentIndex(max(0, self.source.findData(chat.audio_source)))
         self.source.currentIndexChanged.connect(lambda _index: chat.set_audio_source(self.source.currentData()))
         listen_layout.addWidget(self.source)
@@ -710,8 +748,8 @@ class DashboardAudioSettingsDialog(QDialog):
         listen_layout.addWidget(self.ambient)
         body_layout.addWidget(listen_card)
 
-        speak_card, speak_layout = self.make_card("Ki’s voice")
-        speak_layout.addWidget(QLabel("Windows voice"))
+        speak_card, speak_layout = self.make_card("Bee’s voice")
+        speak_layout.addWidget(QLabel("Speech voice"))
         self.voice = QComboBox()
         self.populate_voices()
         self.voice.currentIndexChanged.connect(self.select_voice)
@@ -722,10 +760,11 @@ class DashboardAudioSettingsDialog(QDialog):
         voice_actions.addWidget(preview)
         manage = QPushButton("Manage Windows voices")
         manage.setToolTip("Open Windows speech settings to add voice packages")
+        manage.setVisible(sys.platform == "win32")
         manage.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("ms-settings:speech")))
         voice_actions.addWidget(manage)
         speak_layout.addLayout(voice_actions)
-        voice_hint = QLabel("Ki uses the speech voices installed in Windows.")
+        voice_hint = QLabel("Bee uses the speech voices installed by your operating system.")
         voice_hint.setObjectName("muted")
         voice_hint.setWordWrap(True)
         speak_layout.addWidget(voice_hint)
@@ -751,15 +790,30 @@ class DashboardAudioSettingsDialog(QDialog):
         refresh.clicked.connect(self.refresh_voices)
         speech_actions.addWidget(refresh)
         speak_layout.addLayout(speech_actions)
+
+        bee_sounds = QHBoxLayout()
+        self.buzzes = QPushButton("Buzz sounds: On" if chat.preferences.value("bee/buzzes", True, type=bool) else "Buzz sounds: Off")
+        self.buzzes.setCheckable(True)
+        self.buzzes.setChecked(chat.preferences.value("bee/buzzes", True, type=bool))
+        self.buzzes.setToolTip("Play a tiny, quiet bee buzz occasionally when Bee is free.")
+        self.buzzes.clicked.connect(self.toggle_buzzes)
+        bee_sounds.addWidget(self.buzzes)
+        self.chirps = QPushButton("Idle voice: On" if chat.preferences.value("bee/idle_chirps", True, type=bool) else "Idle voice: Off")
+        self.chirps.setCheckable(True)
+        self.chirps.setChecked(chat.preferences.value("bee/idle_chirps", True, type=bool))
+        self.chirps.setToolTip("Allow an occasional short, playful spoken bzz. Spoken replies must be on.")
+        self.chirps.clicked.connect(self.toggle_chirps)
+        bee_sounds.addWidget(self.chirps)
+        speak_layout.addLayout(bee_sounds)
         body_layout.addWidget(speak_card)
 
         app_card, app_layout = self.make_card("Application")
-        app_hint = QLabel("Close Ki and its floating companion.")
+        app_hint = QLabel("Close Bee and its floating companion.")
         app_hint.setObjectName("muted")
         app_hint.setWordWrap(True)
         app_layout.addWidget(app_hint)
-        quit_button = QPushButton("Quit Ki")
-        quit_button.setToolTip("Close Ki completely")
+        quit_button = QPushButton("Quit Bee")
+        quit_button.setToolTip("Close Bee completely")
         quit_button.clicked.connect(self.confirm_quit_ki)
         app_layout.addWidget(quit_button)
         body_layout.addWidget(app_card)
@@ -777,8 +831,8 @@ class DashboardAudioSettingsDialog(QDialog):
     def confirm_quit_ki(self):
         answer = QMessageBox.question(
             self,
-            "Quit Ki?",
-            "Close Ki completely, including the floating companion?",
+            "Quit Bee?",
+            "Close Bee completely, including the floating companion?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -827,7 +881,7 @@ class DashboardAudioSettingsDialog(QDialog):
                 self.chat.pending_voice_mode = None
                 self.chat.voice_worker.stop_listening()
                 self.ambient.setChecked(False)
-                QMessageBox.information(self, "Ki is finishing voice input", "Wait for the current Talk session to stop, then start ambient listening.")
+                QMessageBox.information(self, "Bee is finishing voice input", "Wait for the current Talk session to stop, then start ambient listening.")
                 return
             self.chat.toggle_ambient_listening()
         else:
@@ -840,6 +894,14 @@ class DashboardAudioSettingsDialog(QDialog):
         if self.chat.voice_toggle.isChecked() != enabled:
             self.chat.voice_toggle.click()
 
+    def toggle_buzzes(self, enabled):
+        self.chat.preferences.setValue("bee/buzzes", enabled)
+        self.buzzes.setText("Buzz sounds: On" if enabled else "Buzz sounds: Off")
+
+    def toggle_chirps(self, enabled):
+        self.chat.preferences.setValue("bee/idle_chirps", enabled)
+        self.chirps.setText("Idle voice: On" if enabled else "Idle voice: Off")
+
     def refresh_level(self):
         active = self.chat.voice_worker is not None and self.chat.voice_worker.isRunning()
         self.mic_level.setValue(self.chat.audio_level if active else 0)
@@ -849,7 +911,7 @@ class DashboardAudioSettingsDialog(QDialog):
         self.microphone.setEnabled(not active)
 
 class DashboardWindow(QDialog):
-    """Local Ki home screen with battery, launchers, browser search, and app tiles."""
+    """Local Bee home screen with battery, launchers, browser search, and app tiles."""
 
     def __init__(self, chat, agent_monitor=None):
         super().__init__()
@@ -861,7 +923,7 @@ class DashboardWindow(QDialog):
         self.ssh_manager = None
         self._agent_latest_event = None
         self._music_is_playing = False
-        self.setWindowTitle("Ki Dashboard")
+        self.setWindowTitle("Bee Dashboard")
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
         self.setMinimumSize(380, 420)
         self.resize(560, 600)
@@ -921,7 +983,7 @@ class DashboardWindow(QDialog):
         self.audio_state_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         header_row.addWidget(self.audio_state_label)
         header_row.addStretch()
-        summary_button = QPushButton("Ki Summary")
+        summary_button = QPushButton("Bee Summary")
         summary_button.setObjectName("dashAddButton")
         summary_button.setToolTip("Summarize recent agent activity or analyze selected files locally")
         summary_button.clicked.connect(lambda: self.chat.react_robot("curious", 0.8))
@@ -968,7 +1030,7 @@ class DashboardWindow(QDialog):
         nav_layout.setSpacing(4)
         chat_nav_button = QPushButton("Chat")
         chat_nav_button.setObjectName("dashTopNavButton")
-        chat_nav_button.setToolTip("Return to your conversation with Ki")
+        chat_nav_button.setToolTip("Return to your conversation with Bee")
         chat_nav_button.clicked.connect(self.open_chat)
         panel_nav_button = QPushButton("Control panel")
         panel_nav_button.setObjectName("dashTopNavActive")
@@ -976,7 +1038,7 @@ class DashboardWindow(QDialog):
         nav_layout.addWidget(chat_nav_button)
         nav_layout.addWidget(panel_nav_button)
         nav_layout.addStretch()
-        self.panel_status_label = QLabel("KI CONTROL PANEL")
+        self.panel_status_label = QLabel("BEE CONTROL PANEL")
         self.panel_status_label.setStyleSheet("color:#9faebe; font-size:9px; letter-spacing:0.5px;")
         nav_layout.addWidget(self.panel_status_label)
         outer.addWidget(nav)
@@ -1234,6 +1296,7 @@ class DashboardWindow(QDialog):
     def open_audio_settings(self):
         self.chat.react_robot("curious", 0.8)
         dialog = DashboardAudioSettingsDialog(self.chat, self, self.quit_callback)
+        apply_pixel_ui(dialog)
         dialog.exec()
 
     def open_phone_companion(self):
@@ -1243,12 +1306,14 @@ class DashboardWindow(QDialog):
         if self.ssh_manager is None:
             QMessageBox.warning(self, "SSH controls unavailable", "The Windows SSH service manager is not available.")
             return
-        dialog = PhoneCompanionDialog(self.phone_bridge, self.ssh_manager, self)
+        dialog = PhoneCompanionDialog(self.phone_bridge, self.ssh_manager, self, self)
+        apply_pixel_ui(dialog)
         dialog.exec()
 
     def open_ki_summary(self):
         self.chat.react_robot("curious", 0.8)
-        dialog = KiSummaryDialog(self.agent_monitor, self)
+        dialog = BeeSummaryDialog(self.agent_monitor, self)
+        apply_pixel_ui(dialog)
         dialog.exec()
         if dialog.wants_file_analysis:
             # Wait until the summary dialog's modal loop has fully closed before
@@ -1256,7 +1321,7 @@ class DashboardWindow(QDialog):
             QTimer.singleShot(150, self.analyze_files_with_ki)
 
     def analyze_files_with_ki(self):
-        """Select supported files and prepare a read-only analysis in Ki chat."""
+        """Select supported files and prepare a read-only analysis in Bee chat."""
         if self.chat_navigation_callback:
             self.chat_navigation_callback()
         self.chat.project_edit_button.setChecked(False)
@@ -1307,18 +1372,18 @@ class DashboardWindow(QDialog):
             event_time = datetime.datetime.fromtimestamp(self._agent_latest_event["time"]).strftime("%H:%M:%S")
             rows.append(f"Latest event: {self._agent_latest_event['type']} at {event_time}")
         self._agent_details = (
-            "OpenCode is configured to use Ki's local Ollama model. Its project permissions ask before file reads, edits, shell commands, or access outside this project; web access and non-Ollama providers are blocked by this project config.\n\n"
+            "OpenCode is configured to use Bee's local Ollama model. Its project permissions ask before file reads, edits, shell commands, or access outside this project; web access and non-Ollama providers are blocked by this project config.\n\n"
             + "\n".join(rows)
-            + "\n\nOptional monitoring uses OpenCode's user-level plugin, so it can see sessions from other projects. Ki keeps a short in-memory activity list and sends session messages to Tot only when you open that session. Permission requests show their requested action; Tot can allow only once or deny, never remember an approval."
+            + "\n\nOptional monitoring uses OpenCode's user-level plugin, so it can see sessions from other projects. Bee keeps a short in-memory activity list and sends session messages to Tot only when you open that session. Permission requests show their requested action; Tot can allow only once or deny, never remember an approval."
         )
 
     def toggle_agent_monitor(self):
         if not self.agent_monitor:
-            QMessageBox.information(self, "OpenCode monitor", "The monitor is unavailable in this Ki version.")
+            QMessageBox.information(self, "OpenCode monitor", "The monitor is unavailable in this Bee version.")
             return
         if self.agent_monitor.enabled:
             answer = QMessageBox.question(
-                self, "Disconnect OpenCode monitor", "Stop receiving OpenCode event labels in Ki?",
+                self, "Disconnect OpenCode monitor", "Stop receiving OpenCode event labels in Bee?",
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -1333,9 +1398,9 @@ class DashboardWindow(QDialog):
         answer = QMessageBox.question(
             self,
             "Connect OpenCode monitor",
-            "Install Ki's OpenCode plugin for your user account and enable the local monitor?\n\n"
-            "Ki receives session and project names, tool labels, and pending permission details. When you open an agent session in Tot, its recent messages are sent to the phone. You can explicitly send an instruction or allow one pending permission; future permissions are never auto-approved. Monitoring works across your OpenCode projects. Restart OpenCode after connecting so it loads the plugin.\n\n"
-            "The monitor listens only on this PC. Phone access is separate and must also be enabled in Ki's phone companion settings. Connect the monitor?",
+            "Install Bee's OpenCode plugin for your user account and enable the local monitor?\n\n"
+            "Bee receives session and project names, tool labels, and pending permission details. When you open an agent session in Tot, its recent messages are sent to the phone. You can explicitly send an instruction or allow one pending permission; future permissions are never auto-approved. Monitoring works across your OpenCode projects. Restart OpenCode after connecting so it loads the plugin.\n\n"
+            "The monitor listens only on this PC. Phone access is separate and must also be enabled in Bee's phone companion settings. Connect the monitor?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -1404,7 +1469,7 @@ class DashboardWindow(QDialog):
     def open_task_manager(self):
         approved = self.chat.ask_for_approval(
             "Open Task Manager?",
-            "Allow Ki to open Windows Task Manager?",
+            "Allow Bee to open Windows Task Manager?",
             self,
         )
         if approved:
@@ -1456,7 +1521,7 @@ class DashboardWindow(QDialog):
         url = "https://www.google.com/search?q=" + urllib.parse.quote_plus(query)
         opened = webbrowser.open(url, new=2, autoraise=True)
         if not opened:
-            QMessageBox.warning(self, "Browser unavailable", "Ki couldn’t open your default browser.")
+            QMessageBox.warning(self, "Browser unavailable", "Bee couldn’t open your default browser.")
 
     def load_apps(self):
         try:
@@ -1501,7 +1566,7 @@ class DashboardWindow(QDialog):
         self.activateWindow()
         if not self.chat.ask_for_approval(
             "Add app widget?",
-            f"Add {name} to Ki’s dashboard?",
+            f"Add {name} to Bee’s dashboard?",
             self,
         ):
             return
@@ -1541,7 +1606,7 @@ class DashboardWindow(QDialog):
     def remove_custom_app(self, name, path):
         approved = self.chat.ask_for_approval(
             f"Remove {name}?",
-            f"Remove the {name} tile from Ki? This won’t delete the app.",
+            f"Remove the {name} tile from Bee? This won’t delete the app.",
             self,
         )
         if not approved:
@@ -1560,7 +1625,7 @@ class DashboardWindow(QDialog):
             return
         approved = self.chat.ask_for_approval(
             f"Open {name}?",
-            f"Allow Ki to open {name}?",
+            f"Allow Bee to open {name}?",
             self,
         )
         if approved:

@@ -197,7 +197,7 @@ private fun openGitHubConnection(address: String): HttpURLConnection {
     connection.readTimeout = 20_000
     connection.setRequestProperty("Accept", "application/vnd.github+json")
     connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-    connection.setRequestProperty("User-Agent", "Ki-Companion-Android")
+    connection.setRequestProperty("User-Agent", "Bee-Companion-Android")
     return connection
 }
 

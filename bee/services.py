@@ -1,3 +1,5 @@
+"""Background workers for Ollama, audio, speech, web search, and monitoring."""
+
 from __future__ import annotations
 
 from .shared import *
@@ -8,20 +10,55 @@ OLLAMA_TEXT_MODEL = "qwen3:0.6b"
 OLLAMA_QUALITY_MODEL = "qwen3:1.7b"
 OLLAMA_VISION_MODEL = "moondream:latest"
 
+def _physical_memory_gib():
+    """Read installed RAM so local model context can fit smaller laptops."""
+    try:
+        if sys.platform == "win32":
+            class MemoryStatus(ctypes.Structure):
+                _fields_ = [
+                    ("dwLength", wintypes.DWORD),
+                    ("dwMemoryLoad", wintypes.DWORD),
+                    ("ullTotalPhys", ctypes.c_ulonglong),
+                    ("ullAvailPhys", ctypes.c_ulonglong),
+                    ("ullTotalPageFile", ctypes.c_ulonglong),
+                    ("ullAvailPageFile", ctypes.c_ulonglong),
+                    ("ullTotalVirtual", ctypes.c_ulonglong),
+                    ("ullAvailVirtual", ctypes.c_ulonglong),
+                    ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+                ]
+
+            status = MemoryStatus()
+            status.dwLength = ctypes.sizeof(status)
+            if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+                return status.ullTotalPhys / (1024 ** 3)
+        elif hasattr(os, "sysconf"):
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            page_count = os.sysconf("SC_PHYS_PAGES")
+            if page_size > 0 and page_count > 0:
+                return page_size * page_count / (1024 ** 3)
+    except (AttributeError, OSError, TypeError, ValueError):
+        pass
+    # Unknown RAM uses the lower-memory profile to avoid overcommitting Ollama.
+    return 0.0
+
+
+OLLAMA_NUM_THREADS = 2
+OLLAMA_CONTEXT_LENGTH = 2048 if _physical_memory_gib() <= 12 else 4096
+
 
 def activate_ollama_model(model, managed_models=None):
-    """Unload other Ki-managed models before activating the selected model."""
+    """Unload other Bee-managed models before activating the selected model."""
     request = urllib.request.Request("http://127.0.0.1:11434/api/ps")
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             result = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         if error.code == 404:
-            raise ValueError("Update Ollama so Ki can safely manage loaded models when switching modes.") from error
+            raise ValueError("Update Ollama so Bee can safely manage loaded models when switching modes.") from error
         raise
     loaded = result.get("models") if isinstance(result, dict) else None
     if not isinstance(loaded, list):
-        raise ValueError("Ollama returned a loaded-model list Ki could not read.")
+        raise ValueError("Ollama returned a loaded-model list Bee could not read.")
     loaded_names = {
         name.casefold(): name
         for item in loaded
@@ -65,7 +102,7 @@ def activate_ollama_model(model, managed_models=None):
                 raise
 
 class VoiceInputWorker(QThread):
-    """Captures selected Windows audio sources in memory and transcribes offline."""
+    """Captures microphone audio and optional Windows loopback for offline transcription."""
 
     status = Signal(str)
     recognized = Signal(str)
@@ -138,6 +175,8 @@ class VoiceInputWorker(QThread):
     def run(self):
         mic_stream = None
         try:
+            if self.source in {"laptop", "both"} and sys.platform != "win32":
+                raise RuntimeError("System audio capture is available on Windows only; select microphone input on this system.")
             from vosk import KaldiRecognizer, Model
             model = self.load_model(Model)
             if self.stop_event.is_set():
@@ -239,10 +278,11 @@ class VoiceInputWorker(QThread):
                 elif not self.stop_event.is_set():
                     self.failed.emit("I didn’t catch that. Check the selected audio source and try again.")
         except Exception as error:
-            self.failed.emit(
-                "Audio input could not start. Check Windows microphone privacy settings and, for laptop audio, install the updated requirements. "
-                f"Details: {error}"
-            )
+            if sys.platform == "win32":
+                hint = "Check Windows microphone privacy settings and the selected audio device."
+            else:
+                hint = "Check microphone permissions and make sure PortAudio is installed."
+            self.failed.emit(f"Audio input could not start. {hint} Details: {error}")
         finally:
             try:
                 if self.loopback_audio is not None:
@@ -263,7 +303,7 @@ class VoiceInputWorker(QThread):
                     pass
 
 class SpeechWorker(QThread):
-    """Speaks replies with the selected installed Windows voice."""
+    """Speaks replies with the operating system speech driver."""
 
     failed = Signal(str)
     notice = Signal(str)
@@ -303,8 +343,10 @@ class SpeechWorker(QThread):
         try:
             import pyttsx3
 
-            engine = pyttsx3.init("sapi5")
-            if self.voice_choice.startswith("sapi:"):
+            # Let pyttsx3 choose the platform driver (SAPI5 on Windows, espeak
+            # on Linux, and NSSpeechSynthesizer on macOS).
+            engine = pyttsx3.init()
+            if sys.platform == "win32" and self.voice_choice.startswith("sapi:"):
                 engine.setProperty("voice", self.voice_choice[5:])
             else:
                 voices = engine.getProperty("voices") or []
@@ -403,10 +445,10 @@ class OpenCodeMonitor:
         "session.error", "permission.asked", "permission.replied",
         "tool.execute.before", "tool.execute.after",
     }
-    PLUGIN_MARKER = "Ki Companion OpenCode agent bridge"
+    PLUGIN_MARKER = "Bee Companion OpenCode agent bridge"
 
     def __init__(self):
-        self.directory = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Ki"
+        self.directory = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Bee"
         self.preference_path = self.directory / "opencode_monitor_enabled.json"
         self.bridge_path = self.directory / "opencode_monitor.json"
         self.plugin_source = APP_DIR / ".opencode" / "plugins" / "ki-agent-bridge.js"
@@ -615,7 +657,7 @@ class OpenCodeMonitor:
             previous_hash = previous.get("plugin_sha256")
             existing_hash = hashlib.sha256(existing_bytes).hexdigest()
             if existing_bytes != source_bytes and existing_hash != previous_hash:
-                raise OSError(f"Ki cannot safely install its OpenCode plugin because this file already exists: {self.plugin_path}")
+                raise OSError(f"Bee cannot safely install its OpenCode plugin because this file already exists: {self.plugin_path}")
         self.plugin_path.parent.mkdir(parents=True, exist_ok=True)
         temporary_path = None
         try:
@@ -646,7 +688,7 @@ class OpenCodeMonitor:
             if existing_hash == expected_hash or existing_hash == source_hash:
                 self.plugin_path.unlink()
             elif self.PLUGIN_MARKER in existing.decode("utf-8", errors="replace"):
-                raise OSError(f"Ki left its OpenCode plugin in place because it was modified: {self.plugin_path}")
+                raise OSError(f"Bee left its OpenCode plugin in place because it was modified: {self.plugin_path}")
         except OSError:
             raise
 
@@ -843,7 +885,7 @@ def start_local_ollama(timeout=18.0):
         return _start_local_ollama_locked(timeout)
 
 def _start_local_ollama_locked(timeout):
-    """Start Ollama's local server hidden when Ki is used without VS Code."""
+    """Start Ollama's local server hidden when Bee is used without VS Code."""
     if ollama_api_ready():
         return True, ""
     executable = shutil.which("ollama.exe") or shutil.which("ollama")
@@ -929,9 +971,9 @@ class ChatWorker(QThread):
                     "think": False,
                     "keep_alive": "5m",
                     "options": {
-                        "num_ctx": 2048 if self.model == OLLAMA_VISION_MODEL else 4096,
+                        "num_ctx": 2048 if self.model == OLLAMA_VISION_MODEL else OLLAMA_CONTEXT_LENGTH,
                         "num_predict": self.max_predict,
-                        "num_thread": 2,
+                        "num_thread": OLLAMA_NUM_THREADS,
                         "temperature": 0.7,
                     },
                 }).encode("utf-8")
@@ -963,7 +1005,7 @@ class ChatWorker(QThread):
         except (urllib.error.URLError, TimeoutError, OSError):
             self.failed.emit("Ollama stopped responding. Open the Ollama app, wait for it to start, then try again.")
         except (json.JSONDecodeError, KeyError, TypeError):
-            self.failed.emit("Ollama returned a response Ki could not read. Please try again.")
+            self.failed.emit("Ollama returned a response Bee could not read. Please try again.")
         except ValueError as error:
             self.failed.emit(str(error))
 

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ki.git_operations import resolve_repository, run_git_operation
+from bee.git_operations import resolve_repository, run_git_operation
 
 
 class GitOperationsTests(unittest.TestCase):

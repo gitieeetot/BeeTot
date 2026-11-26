@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ki.project_workspace import (
+from bee.project_workspace import (
     ProjectFileConflictError,
     list_project_entries,
     preview_project_file,

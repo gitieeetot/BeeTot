@@ -1,10 +1,12 @@
+"""Startup screen and Ollama readiness flow."""
+
 from __future__ import annotations
 
 from .shared import *
 from .services import OllamaStartupWorker
 
 class BootGlitchLogo(QWidget):
-    """Small, lightweight glitch animation for Ki's startup screen."""
+    """Small, lightweight glitch animation for Bee's startup screen."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -27,47 +29,47 @@ class BootGlitchLogo(QWidget):
             band_y = 23 + (self.tick * 7) % max(1, rect.height() - 32)
             painter.save()
             painter.setClipRect(0, band_y, rect.width(), 5)
-            painter.setPen(QColor(91, 226, 255, 180))
-            painter.drawText(rect.translated(4, 0), Qt.AlignmentFlag.AlignCenter, "KI")
+            painter.setPen(QColor(242, 199, 102, 180))
+            painter.drawText(rect.translated(4, 0), Qt.AlignmentFlag.AlignCenter, "BEE")
             painter.restore()
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(91, 226, 255, 125))
+            painter.setBrush(QColor(242, 199, 102, 125))
             painter.drawRoundedRect(26, band_y + 1, 34, 2, 1, 1)
             painter.drawRoundedRect(rect.width() - 57, band_y + 2, 29, 2, 1, 1)
-        painter.setPen(QColor("#f4f5f7"))
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "KI")
+        painter.setPen(QColor("#E9E5DC"))
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "BEE")
 
-class KiBootWindow(QDialog):
+class BeeBootWindow(QDialog):
     retryRequested = Signal()
     continueOfflineRequested = Signal()
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Ki · Starting")
+        self.setWindowTitle("Bee · Starting")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTitleHint | Qt.WindowType.WindowCloseButtonHint)
         self.setFixedSize(390, 290)
         self.setStyleSheet("""
-            QDialog { background:#202124; color:#f5f6f8; }
-            QLabel { color:#f5f6f8; }
-            QPushButton { background:#34373d; color:#f5f6f8; border:1px solid #484c54; border-radius:12px; padding:8px 14px; min-height:34px; }
-            QPushButton:hover { background:#42464e; }
-            QPushButton#continueButton { background:#f1f2f4; color:#202124; border:0; font-weight:700; }
-            QProgressBar { background:#303238; border:0; border-radius:3px; min-height:5px; max-height:5px; }
-            QProgressBar::chunk { background:#62d7f2; border-radius:3px; }
+            QDialog { background:#090909; color:#E9E5DC; }
+            QLabel { color:#E9E5DC; }
+            QPushButton { background:#191816; color:#E9E5DC; border:1px solid #39352C; border-radius:3px; padding:8px 14px; min-height:34px; }
+            QPushButton:hover { background:#211E18; }
+            QPushButton#continueButton { background:#C99A36; color:#090909; border:0; font-weight:700; }
+            QProgressBar { background:#111110; border:0; border-radius:3px; min-height:5px; max-height:5px; }
+            QProgressBar::chunk { background:#E2B858; border-radius:3px; }
         """)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 16, 28, 22)
         layout.setSpacing(8)
         self.logo = BootGlitchLogo()
         layout.addWidget(self.logo)
-        self.title = QLabel("STARTING KI")
+        self.title = QLabel("STARTING BEE")
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title.setStyleSheet("font-size:11px; font-weight:700; letter-spacing:2px; color:#aeb6c2;")
+        self.title.setStyleSheet("font-size:11px; font-weight:700; letter-spacing:2px; color:#B7A27E;")
         layout.addWidget(self.title)
         self.status = QLabel("Connecting to Ollama on this laptop…")
         self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status.setWordWrap(True)
-        self.status.setStyleSheet("font-size:13px; color:#e5e7eb; padding:2px 0;")
+        self.status.setStyleSheet("font-size:13px; color:#E5D5B5; padding:2px 0;")
         layout.addWidget(self.status)
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -77,7 +79,7 @@ class KiBootWindow(QDialog):
         self.actions.addStretch(1)
         self.retry_button = QPushButton("Try again")
         self.retry_button.clicked.connect(self.retryRequested.emit)
-        self.continue_button = QPushButton("Open Ki offline")
+        self.continue_button = QPushButton("Open Bee offline")
         self.continue_button.setObjectName("continueButton")
         self.continue_button.clicked.connect(self.continueOfflineRequested.emit)
         self.retry_button.hide()
@@ -92,7 +94,7 @@ class KiBootWindow(QDialog):
 
     def show_starting(self):
         self._closing_allowed = False
-        self.title.setText("STARTING KI")
+        self.title.setText("STARTING BEE")
         self.status.setText("Connecting to Ollama on this laptop…")
         self.progress.show()
         self.retry_button.hide()
@@ -113,7 +115,7 @@ class KiBootWindow(QDialog):
         else:
             event.ignore()
 
-class KiStartupController(QObject):
+class BeeStartupController(QObject):
     def __init__(self, robot, splash, parent=None):
         super().__init__(parent)
         self.robot = robot
@@ -134,7 +136,7 @@ class KiStartupController(QObject):
     def startup_finished(self, ready, message):
         self.worker = None
         if ready:
-            self.splash.status.setText("Ollama is ready · Opening Ki…")
+            self.splash.status.setText("Ollama is ready · Opening Bee…")
             QTimer.singleShot(450, self.open_ki)
         else:
             self.splash.show_start_error(message)

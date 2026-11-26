@@ -6,12 +6,14 @@
       "models": {
         "qwen3:0.6b": {
           "options": {
-            "num_thread": 2
+            "num_thread": 2,
+            "num_ctx": 2048
           }
         },
         "qwen3:1.7b": {
           "options": {
-            "num_thread": 2
+            "num_thread": 2,
+            "num_ctx": 2048
           }
         }
       }

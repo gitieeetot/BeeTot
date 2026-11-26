@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from ki.services import activate_ollama_model
+from bee.services import activate_ollama_model
 
 
 class FakeResponse:
@@ -20,7 +20,7 @@ class FakeResponse:
 
 
 class OllamaModelManagementTests(unittest.TestCase):
-    @patch("ki.services.urllib.request.urlopen")
+    @patch("bee.services.urllib.request.urlopen")
     def test_unloads_other_managed_models_before_selecting_one(self, urlopen):
         urlopen.side_effect = [
             FakeResponse({

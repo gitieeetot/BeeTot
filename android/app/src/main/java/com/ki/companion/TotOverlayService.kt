@@ -12,7 +12,6 @@ import android.content.pm.ServiceInfo
 import android.animation.ValueAnimator
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -46,7 +45,7 @@ class TotOverlayService : Service() {
         val requestedActivity = intent
             ?.takeIf { it.action == ACTION_SET_ACTIVITY }
             ?.getStringExtra(EXTRA_ACTIVITY)
-            ?.takeIf { it in setOf("idle", "listening", "thinking", "speaking", "happy", "curious", "sleepy", "dancing") }
+            ?.takeIf { it in ACTIVITIES }
         if (requestedActivity != null && ::overlayView.isInitialized && overlayAttached) {
             overlayView.setActivity(requestedActivity)
             return START_STICKY
@@ -277,6 +276,9 @@ class TotOverlayService : Service() {
         const val KEY_Y = "tot_overlay_y"
         const val KEY_DOCKED_CORNER = "tot_overlay_docked_corner"
         private val CORNERS = setOf("top_left", "top_right", "bottom_left", "bottom_right")
+        private val ACTIVITIES = setOf(
+            "idle", "listening", "thinking", "speaking", "happy", "curious", "sleepy", "dancing", "synced",
+        )
         private const val ACTION_STOP = "com.ki.companion.action.STOP_TOT"
         private const val ACTION_SET_ACTIVITY = "com.ki.companion.action.SET_TOT_ACTIVITY"
         private const val EXTRA_ACTIVITY = "activity"
@@ -293,7 +295,7 @@ class TotOverlayService : Service() {
 
         fun setActivity(context: Context, activity: String) {
             if (
-                activity !in setOf("idle", "listening", "thinking", "speaking", "happy", "curious", "sleepy", "dancing") ||
+                activity !in ACTIVITIES ||
                 !context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                     .getBoolean(KEY_ENABLED, false)
             ) {
@@ -311,14 +313,11 @@ class TotOverlayService : Service() {
 private class TotBuddyView(context: Context, private val onTap: () -> Unit) : View(context) {
     private val density = resources.displayMetrics.density
     private val handler = Handler(Looper.getMainLooper())
-    private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF303236.toInt() }
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFF414449.toInt()
-        style = Paint.Style.STROKE
-        strokeWidth = 1f * density
-    }
-    private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF0F0F0.toInt() }
+    private val beePaint = Paint()
     private val mouthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF0F0F0.toInt() }
+    private val hiveRowWidths = intArrayOf(2, 4, 6, 6, 6, 4, 2)
+    private val bodyRowBounds = arrayOf(5..10, 4..11, 3..12, 3..12, 3..12, 3..12, 3..12, 3..12, 3..12, 4..11, 5..10)
+    private val stripeRows = intArrayOf(8, 11, 13)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFE0A64B.toInt()
         style = Paint.Style.STROKE
@@ -342,21 +341,28 @@ private class TotBuddyView(context: Context, private val onTap: () -> Unit) : Vi
 
     private val animation = object : Runnable {
         override fun run() {
-            if (activity == "happy" && System.currentTimeMillis() >= activityUntil) {
+            if ((activity == "happy" || activity == "synced") && System.currentTimeMillis() >= activityUntil) {
                 activity = "idle"
             }
             invalidate()
-            handler.postDelayed(this, 50)
+            val active = activity == "listening" || activity == "thinking" ||
+                activity == "speaking" || activity == "dancing" ||
+                activity == "happy" || activity == "synced"
+            handler.postDelayed(this, if (active) 70 else 180)
         }
     }
     init {
-        contentDescription = "Tot, animated phone buddy. Drag to move."
+        contentDescription = "Tot, fuzzy pixel bee with a hexagonal bee house. Drag to move."
         handler.post(animation)
     }
 
     fun setActivity(activity: String) {
         this.activity = activity
-        activityUntil = if (activity == "happy") System.currentTimeMillis() + 1_400 else 0L
+        activityUntil = when (activity) {
+            "happy" -> System.currentTimeMillis() + 1_400
+            "synced" -> System.currentTimeMillis() + 2_000
+            else -> 0L
+        }
         invalidate()
     }
 
@@ -377,90 +383,151 @@ private class TotBuddyView(context: Context, private val onTap: () -> Unit) : Vi
         }
         val now = System.currentTimeMillis()
         val pulse = (0.5 + 0.5 * sin((now - startedAt) / 240.0)).toFloat()
-        val bob = sin((now - startedAt) / 380.0).toFloat() * 1.5f * density
-        val panelLeft = 10f * density
-        val panelTop = 10f * density + bob
-        val panelRight = width - 10f * density
-        val panelBottom = height - 10f * density + bob
-        val panelWidth = panelRight - panelLeft
-        val panelHeight = panelBottom - panelTop
-        val centerX = width / 2f
-        canvas.drawRoundRect(panelLeft, panelTop, panelRight, panelBottom, 2f * density, 2f * density, panelPaint)
-        canvas.drawRoundRect(panelLeft, panelTop, panelRight, panelBottom, 2f * density, 2f * density, borderPaint)
+        val unit = minOf(width, height) / 104f
+        val artSave = canvas.save()
+        canvas.translate((width - 104f * unit) / 2f, (height - 104f * unit) / 2f)
+        canvas.scale(unit, unit)
 
-        val eyeY = panelTop + panelHeight * 0.42f
-        val thinkingShift = if (activity == "thinking") sin((now - startedAt) / 420.0).toFloat() * 2f * density else 0f
-        val eyeOffset = panelWidth * 0.23f
-        val eyeRadius = 2.2f * density
-        val blink = now % 4_300 in 0L..120L
-        if (activity == "sleepy") {
-            canvas.drawLine(centerX - eyeOffset - eyeRadius, eyeY, centerX - eyeOffset + eyeRadius, eyeY, mouthPaint)
-            canvas.drawLine(centerX + eyeOffset - eyeRadius, eyeY, centerX + eyeOffset + eyeRadius, eyeY, mouthPaint)
-        } else if (blink) {
-            canvas.drawLine(centerX - eyeOffset + thinkingShift - eyeRadius, eyeY, centerX - eyeOffset + thinkingShift + eyeRadius, eyeY, mouthPaint)
-            canvas.drawLine(centerX + eyeOffset + thinkingShift - eyeRadius, eyeY, centerX + eyeOffset + thinkingShift + eyeRadius, eyeY, mouthPaint)
-        } else {
-            canvas.drawCircle(centerX - eyeOffset + thinkingShift, eyeY, eyeRadius, eyePaint)
-            canvas.drawCircle(centerX + eyeOffset + thinkingShift, eyeY, eyeRadius, eyePaint)
+        fun block(x: Float, y: Float, pixelWidth: Float, pixelHeight: Float, color: Int) {
+            beePaint.color = color
+            canvas.drawRect(x, y, x + pixelWidth, y + pixelHeight, beePaint)
         }
-        val mouthCenterY = panelTop + panelHeight * 0.64f
+
+        fun cell(x: Int, y: Int, color: Int, offsetY: Int = 0) {
+            block(20f + x * 4f, 16f + y * 4f + offsetY, 4f, 4f, color)
+        }
+
+        val active = activity != "idle" && activity != "sleepy"
+        for ((row, count) in hiveRowWidths.withIndex()) {
+            val left = 10 + 6 - count
+            for (column in 0 until count) {
+                val edge = row == 0 || row == hiveRowWidths.lastIndex || column == 0 || column == count - 1
+                val color = when {
+                    edge -> 0xFF523824.toInt()
+                    row < 3 -> 0xFFE9A83B.toInt()
+                    else -> 0xFFD58A2E.toInt()
+                }
+                block((left + column * 2).toFloat(), (10 + row * 2).toFloat(), 2f, 2f, color)
+            }
+        }
+        block(14f, 18f, 4f, 6f, 0xFF493023.toInt())
+        block(14f, 18f, 2f, 2f, 0xFFF5C45C.toInt())
+        if (active) {
+            block(
+                16f,
+                20f,
+                2f,
+                2f,
+                when (activity) {
+                    "listening" -> 0xFFD8A83E.toInt()
+                    "synced" -> 0xFFFFE18A.toInt()
+                    else -> 0xFFFFD66E.toInt()
+                },
+            )
+        }
+        if (activity == "synced") {
+            block(18f, 24f, 2f, 2f, 0xFFFFD66E.toInt())
+        }
+
+        val wingOffset = if (activity == "sleepy") 0 else if (sin((now - startedAt) / 115.0) > 0) -4 else 0
+        for (x in 1..3) {
+            cell(x, 4, 0xFF624331.toInt(), wingOffset)
+            cell(x, 5, 0xFF624331.toInt(), wingOffset)
+            cell(x + 1, 4, 0xFFF2D38A.toInt(), wingOffset)
+        }
+        for (x in 12..14) {
+            cell(x, 4, 0xFF624331.toInt(), wingOffset)
+            cell(x, 5, 0xFF624331.toInt(), wingOffset)
+            cell(x - 1, 4, 0xFFF2D38A.toInt(), wingOffset)
+        }
+        cell(6, 3, 0xFF493124.toInt())
+        cell(6, 2, 0xFFFFE18A.toInt())
+        cell(9, 3, 0xFF493124.toInt())
+        cell(9, 2, 0xFFFFE18A.toInt())
+
+        for ((index, range) in bodyRowBounds.withIndex()) {
+            for (x in range) cell(x, index + 4, 0xFF493124.toInt())
+        }
+        for (index in 1 until bodyRowBounds.lastIndex) {
+            val range = bodyRowBounds[index]
+            for (x in range.first + 1..range.last - 1) {
+                cell(x, index + 4, 0xFFF5BD45.toInt())
+            }
+        }
+        for (x in 5..10) cell(x, 5, 0xFFFFE18A.toInt())
+        for (x in 5..9) cell(x, 6, 0xFFFFE18A.toInt())
+        for (y in 6..13) for (x in 10..11) cell(x, y, 0xFFD68A2D.toInt())
+        for (y in stripeRows) for (x in 4..7) cell(x, y, 0xFF493124.toInt())
+        for (x in 8..9) cell(x, 7, 0xFFFFFFFF.toInt())
+        for (x in 8..9) cell(x, 8, 0xFF39291F.toInt())
+        for (x in 10..11) cell(x, 7, 0xFFFFFFFF.toInt())
+        for (x in 10..11) cell(x, 8, 0xFF39291F.toInt())
+        cell(8, 9, 0xFFEF9B79.toInt())
+        cell(11, 9, 0xFFEF9B79.toInt())
+        for (x in 9..10) cell(x, 10, 0xFF39291F.toInt())
+        cell(9, 11, 0xFF39291F.toInt())
+        cell(3, 7, 0xFFFFE18A.toInt())
+        cell(12, 7, 0xFFD68A2D.toInt())
+        cell(2, 10, 0xFFFFE18A.toInt())
+        cell(13, 10, 0xFFD68A2D.toInt())
+        for (x in 6..7) cell(x, 15, 0xFF493124.toInt())
+        for (x in 10..11) cell(x, 15, 0xFF493124.toInt())
+
+        val eyeY = 48f
+        val eyeLeft = 52f
+        val eyeRight = 60f
+        val thinkingShift = if (activity == "thinking") sin((now - startedAt) / 420.0).toFloat() * 2f else 0f
+        val blink = now % 4_300 in 0L..120L
+        mouthPaint.color = 0xFF392B24.toInt()
+        mouthPaint.style = Paint.Style.FILL
+        if (activity == "sleepy") {
+            canvas.drawRect(eyeLeft, eyeY, eyeLeft + 6f, eyeY + 2f, mouthPaint)
+            canvas.drawRect(eyeRight, eyeY, eyeRight + 6f, eyeY + 2f, mouthPaint)
+        } else if (blink) {
+            canvas.drawRect(eyeLeft + thinkingShift, eyeY, eyeLeft + thinkingShift + 6f, eyeY + 2f, mouthPaint)
+            canvas.drawRect(eyeRight + thinkingShift, eyeY, eyeRight + thinkingShift + 6f, eyeY + 2f, mouthPaint)
+        } else {
+            canvas.drawRect(eyeLeft + thinkingShift, eyeY - 2f, eyeLeft + thinkingShift + 6f, eyeY + 5f, mouthPaint)
+            canvas.drawRect(eyeRight + thinkingShift, eyeY - 2f, eyeRight + thinkingShift + 6f, eyeY + 5f, mouthPaint)
+        }
+        val mouthX = 56f
+        val mouthY = 56f
         when (activity) {
             "speaking" -> {
-                val mouthWidth = panelWidth * 0.28f
-                val mouthHeight = (2f + pulse * 7f) * density
-                canvas.drawRoundRect(
-                    centerX - mouthWidth / 2f,
-                    mouthCenterY - mouthHeight / 2f,
-                    centerX + mouthWidth / 2f,
-                    mouthCenterY + mouthHeight / 2f,
-                    3f * density,
-                    3f * density,
-                    mouthPaint,
-                )
+                val mouthHeight = 3f + pulse * 4f
+                canvas.drawRect(mouthX, mouthY, mouthX + 4f, mouthY + mouthHeight, mouthPaint)
             }
             "listening" -> {
-                val mouthSize = (3f + pulse * 2f) * density
-                canvas.drawOval(
-                    centerX - mouthSize * 0.6f,
-                    mouthCenterY - mouthSize / 2f,
-                    centerX + mouthSize * 0.6f,
-                    mouthCenterY + mouthSize / 2f,
-                    mouthPaint,
-                )
+                canvas.drawRect(mouthX, mouthY, mouthX + 4f, mouthY + 4f, mouthPaint)
             }
             "curious" -> {
-                val mouthSize = (4f + pulse * 1.5f) * density
-                canvas.drawCircle(centerX, mouthCenterY, mouthSize / 2f, mouthPaint)
+                canvas.drawRect(mouthX, mouthY, mouthX + 3f, mouthY + 3f, mouthPaint)
             }
             "happy" -> {
-                val smileRect = RectF(
-                    centerX - panelWidth * 0.15f,
-                    mouthCenterY - 5f * density,
-                    centerX + panelWidth * 0.15f,
-                    mouthCenterY + 4f * density,
-                )
-                mouthPaint.style = Paint.Style.STROKE
-                mouthPaint.strokeWidth = 1.5f * density
-                canvas.drawArc(smileRect, 15f, 150f, false, mouthPaint)
-                mouthPaint.style = Paint.Style.FILL
+                canvas.drawRect(mouthX - 2f, mouthY, mouthX + 6f, mouthY + 2f, mouthPaint)
+                canvas.drawRect(mouthX, mouthY + 2f, mouthX + 4f, mouthY + 4f, mouthPaint)
             }
             else -> {
-                val mouthWidth = panelWidth * 0.28f
-                canvas.drawLine(
-                    centerX - mouthWidth / 2f,
-                    mouthCenterY,
-                    centerX + mouthWidth / 2f,
-                    mouthCenterY,
-                    mouthPaint,
-                )
+                canvas.drawRect(mouthX, mouthY, mouthX + 4f, mouthY + 2f, mouthPaint)
             }
         }
+        canvas.restoreToCount(artSave)
+
+        val ringCenterX = width / 2f
         val ringCenterY = height - 9f * density
-        val ringColor = if (activity == "listening") 0xFF8FE8FF.toInt() else 0xFFE0A64B.toInt()
-        ringGlowPaint.color = if (activity == "listening") 0x338FE8FF else 0x33E0A64B
+        val ringColor = when (activity) {
+            "listening" -> 0xFFD8A83E.toInt()
+            "synced" -> 0xFFFFD66E.toInt()
+            else -> 0xFFE0A64B.toInt()
+        }
+        ringGlowPaint.color = when (activity) {
+            "listening" -> 0x33D8A83E
+            "synced" -> 0x55FFD66E
+            else -> 0x33E0A64B
+        }
         ringPaint.color = ringColor
-        canvas.drawCircle(centerX, ringCenterY, (4f + pulse * 1.5f) * density, ringGlowPaint)
-        canvas.drawCircle(centerX, ringCenterY, 3.2f * density, ringPaint)
+        canvas.drawCircle(ringCenterX, ringCenterY, (4f + pulse * 1.5f) * density, ringGlowPaint)
+        canvas.drawCircle(ringCenterX, ringCenterY, 3.2f * density, ringPaint)
         if (savedCanvas >= 0) canvas.restoreToCount(savedCanvas)
     }
 

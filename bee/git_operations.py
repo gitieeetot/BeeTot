@@ -1,3 +1,5 @@
+"""Validated Git operations exposed to the companion interface."""
+
 from __future__ import annotations
 
 import subprocess

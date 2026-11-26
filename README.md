@@ -1,60 +1,64 @@
-# Ki & Tot
+# Bee & Tot
 
-**A local-first AI companion for Windows, with an Android companion for working on the go.**
+**A local-first AI companion for Windows and Linux, with an Android companion for working on the go.**
 
 [![Latest Android release](https://img.shields.io/github/v/release/gitieeetot/Ki_Companion?display_name=tag&label=Android%20release)](https://github.com/gitieeetot/Ki_Companion/releases/latest)
 [![Android release workflow](https://github.com/gitieeetot/Ki_Companion/actions/workflows/android-release.yml/badge.svg)](https://github.com/gitieeetot/Ki_Companion/actions/workflows/android-release.yml)
 
 **[Download Tot for Android](https://github.com/gitieeetot/Ki_Companion/releases/latest/download/TotCompanion.apk)** · [Browse all releases](https://github.com/gitieeetot/Ki_Companion/releases)
 
-Ki is a Windows desktop companion powered by local Ollama models. Tot is its Android companion for chat and remote project work. Pairing is opt-in; actions that change PC files or approve agent requests require your review.
+Bee is a desktop companion powered by local Ollama models. Tot is its Android companion for chat and remote project work. Pairing is opt-in; actions that change PC files or approve agent requests require your review.
+
+Windows is the primary desktop platform. Linux support is being added for dual-boot use: local chat, the Qt desktop UI, and microphone input are intended to work. Fedora KDE users can bind Bee’s app and mascot shortcuts in System Settings; Windows-only integrations still include system audio loopback, Windows speech settings, SSH service controls, and Bee's built-in global shortcut listener.
 
 ## Contents
 
 - [What’s included](#whats-included)
 - [Requirements](#requirements)
-- [Install and run Ki](#install-and-run-ki)
-- [Use Tot with Ki](#use-tot-with-ki)
+- [Install and run Bee](#install-and-run-bee)
+- [Use Tot with Bee](#use-tot-with-bee)
 - [Use the local OpenCode agent](#use-the-local-opencode-agent)
 - [Privacy and security](#privacy-and-security)
 - [Build and test](#build-and-test)
 - [Publish an Android release](#publish-an-android-release)
+- [Developer guide](#developer-guide)
 - [Repository layout](#repository-layout)
 
 ## What’s included
 
-### Ki for Windows
+### Bee desktop
 
 - Chat through Ollama using Qwen3:0.6b by default; Qwen3:1.7b is available for more demanding tasks.
 - Optional image analysis with the local Moondream vision model.
 - Optional web search. Search queries go to the search provider; AI responses are generated locally.
 - English speech recognition with Vosk, Windows text-to-speech, and optional microphone or system-audio input.
-- Review-first project mode for supported text files in a selected folder. Ki shows a diff before saving and backs up existing files.
-- A desktop companion with voice controls, dashboard tools, and read-only Git status, diff, and history.
+- Review-first project mode for supported text files in a selected folder. Bee shows a diff before saving and backs up existing files.
+- A pixel-art Queen Bee with a jeweled crown, three-frame wing flaps, gentle looping flight, and a compact top-center hive that opens on hover. The expanded hive provides Chat, Panel, Audio Settings, and Phone Link actions, plus a compact Agent Status button that reveals the live OpenCode panel only when needed. The island folds five seconds after the pointer leaves, and clicking within it keeps it open. On Windows, `Ctrl+Alt+K` starts Bee or closes the running app, and `Ctrl+Alt+B` hides or wakes the bee while the app stays running. Fedora KDE can bind the same commands as global shortcuts; see [Fedora KDE shortcuts](docs/fedora-kde-shortcuts.md). Chat and the dashboard open in an always-on-top tool window without a taskbar button; page switching is handled from the hive. Audio Settings and Phone Link open directly from the hive without opening the dashboard. Connections keeps the phone-pairing controls and includes the OpenCode status and monitor card. The bee starts at the hive, follows eased motion within safe screen bounds, flutters its wings, and glances toward the pointer or reacts to Bee activity. Bee is draggable by default; use `Ctrl+Alt+I` or the right-click menu to turn click-through on when you want clicks to reach windows behind Bee. Right-click Bee and choose **Exit Bee** to close the app. Chat, dashboard, settings, and the hive use a consistent dark-hive and honey-gold pixel-game palette with rounded controls and crisp monospace text. Bee and hive animation run at 30 frames per second; model, voice, and search work remains in background workers. Optional local focus awareness checks the foreground title and system-idle time every four seconds; disable it with `Ctrl+Alt+O`.
 
 ### Tot for Android
 
-- Chat and voice controls that use Ki and Ollama on the paired PC.
-- On-device text recognition for photos, Android sharing to Google Lens, and optional local image analysis through Ki.
+- Chat and voice controls that use Bee and Ollama on the paired PC.
+- On-device text recognition for photos, Android sharing to Google Lens, and optional local image analysis through Bee.
 - **Browse Projects in Tot:** browse existing UTF-8 text files under `%USERPROFILE%\Projects`, edit supported files up to 256 KB, review the diff, and explicitly confirm before saving. Tot does not create or delete files.
 - **Termux SSH:** open a Windows terminal on the PC, starting in `%USERPROFILE%\Projects`.
 - **Remote VS Code:** open a VS Code Tunnel in the phone browser.
 - OpenCode session and permission review, plus confirmed Git actions for the repository associated with a selected session.
-- An optional floating buddy and an in-app updater for public GitHub releases.
+- An optional floating, fuzzy voxel-style pixel bee with a matching hexagonal bee-house cue and a brief sync flash after a successful Git push, plus an in-app updater for public GitHub releases.
 
 ## Requirements
 
 - Windows 10 or later.
+- Linux with a working desktop session (Linux support is in progress).
 - Python 3.10 or later.
-- Ollama for Windows and a compatible local model.
+- Ollama for Windows or Linux and a compatible local model.
 - An internet connection for initial downloads and optional web search.
 - Windows microphone privacy access for microphone input.
 - Android 8.0 or later to install Tot.
 - Android SDK Platform 35 and JDK 17 to build Tot.
 
-Ki and Tot can run local AI without a paid AI API. Internet access may still be needed to download software and models, use optional web search, sign in to a VS Code Tunnel, or install updates. Model and software licenses vary.
+Bee and Tot can run local AI without a paid AI API. Internet access may still be needed to download software and models, use optional web search, sign in to a VS Code Tunnel, or install updates. Model and software licenses vary.
 
-## Install and run Ki
+## Install and run Bee
 
 1. Install [Ollama for Windows](https://ollama.com/download/windows).
 2. Download the default chat model:
@@ -75,16 +79,16 @@ Ki and Tot can run local AI without a paid AI API. Internet access may still be 
    ollama pull moondream:latest
    ```
 
-   Models are not downloaded automatically. The smaller Qwen model is generally faster on CPU; the larger model may provide better results but needs more time and memory. Ki serializes its managed model requests and limits CPU threads to reduce sustained laptop load.
+   Models are not downloaded automatically. The smaller Qwen model is generally faster on CPU; the larger model may provide better results but needs more time and memory. Bee serializes model requests, limits Ollama to two CPU threads, and selects a 2048-token context on laptops with 12 GB RAM or less (4096 tokens on larger systems). This helps keep memory use and sustained CPU load modest on lower-memory laptops.
 
-3. Open a PowerShell terminal in the repository and install Ki’s Python dependencies:
+3. Open a PowerShell terminal in the repository and install Bee’s Python dependencies:
 
    ```powershell
    python -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
 
-4. Start Ki by double-clicking `Ki.vbs`, or run it from the repository:
+4. Start Bee by double-clicking `Bee.vbs`, or run it from the repository:
 
    ```powershell
    .\.venv\Scripts\python.exe main.py
@@ -92,28 +96,53 @@ Ki and Tot can run local AI without a paid AI API. Internet access may still be 
 
 The first use of voice input downloads and caches an English Vosk model. Enable microphone access for desktop apps in Windows Privacy settings if you use a microphone. Ambient listening is off until you explicitly enable it.
 
-## Use Tot with Ki
+## Run Bee on Linux
+
+Install Python 3.10 or later, a C++ runtime, PortAudio, and eSpeak NG using your distribution's package manager. On Fedora KDE, install the system packages with:
+
+```bash
+sudo dnf install python3 python3-pip portaudio-devel espeak-ng
+```
+
+The Fedora package names are listed in the [Fedora PortAudio package catalog](https://packages.fedoraproject.org/pkgs/portaudio/portaudio-devel/) and [eSpeak NG package page](https://packages.fedoraproject.org/pkgs/espeak-ng/espeak-ng/). On Debian or Ubuntu, use:
+
+```bash
+sudo apt install python3 python3-venv portaudio19-dev espeak-ng
+```
+
+Create a virtual environment, install the Linux dependency set, then run Bee:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-linux.txt
+sh run-linux.sh
+```
+
+Install Ollama for Linux and download a model as described above. Microphone input uses PortAudio. System-output capture and Windows SSH service management are Windows-only. Fedora KDE users can configure the desktop shortcuts described in [Fedora KDE shortcuts](docs/fedora-kde-shortcuts.md). The Android app can pair with Bee when both devices are connected to the same trusted network.
+
+## Use Tot with Bee
 
 ### Pair the phone
 
 1. Put the PC and phone on the same trusted Wi-Fi network, or connect both to the same private [Tailscale](https://tailscale.com/) network.
-2. In Ki, open **Dashboard → Device & activity → Phone companion** and enable phone access.
-3. In Tot, choose **Scan PC pairing QR** and scan the QR code shown by Ki. You can also enter the private address and pairing token manually.
+2. In Bee, open **Dashboard → Device & activity → Phone companion** and enable phone access.
+3. In Tot, choose **Scan PC pairing QR** and scan the QR code shown by Bee. You can also enter the private address and pairing token manually.
 4. Tap **Test connection** in Tot.
 
-Ki’s phone bridge is disabled by default and binds to private network or Tailscale addresses. The PC must be awake with Ki running for Tot’s chat and in-app project browser to work.
+Bee’s phone bridge is disabled by default and binds to private network or Tailscale addresses. The PC must be awake with Bee running for Tot’s chat and in-app project browser to work.
 
 ### Browse and edit Projects
 
 From Tot, choose **Workspace & connections → Browse Projects in Tot**. Open an existing supported text file, make edits, tap **Review diff**, then choose **Save reviewed diff** only if the changes look right. Tot supports UTF-8 text files up to 256 KB and does not create or delete files.
 
-The in-app browser uses Ki’s paired phone connection and is limited to `%USERPROFILE%\Projects`. It excludes Git metadata, symbolic links, most hidden files, and unsupported file types. Files changed on the PC since they were opened must be reloaded before saving.
+The in-app browser uses Bee’s paired phone connection and is limited to `%USERPROFILE%\Projects`. It excludes Git metadata, symbolic links, most hidden files, and unsupported file types. Files changed on the PC since they were opened must be reloaded before saving.
 
 ### Open a PC terminal with Termux
 
 1. Install [Termux](https://f-droid.org/packages/com.termux/).
-2. In Ki’s phone companion dashboard, install Windows **OpenSSH Server** if it is missing, then start the server.
-3. In Tot, choose **Workspace & connections → Termux SSH**. Scan Ki’s separate SSH QR, review the connection details, then choose **Copy command & open Termux**.
+2. In Bee’s phone companion dashboard, install Windows **OpenSSH Server** if it is missing, then start the server.
+3. In Tot, choose **Workspace & connections → Termux SSH**. Scan Bee’s separate SSH QR, review the connection details, then choose **Copy command & open Termux**.
 4. Paste and run the copied command in Termux. It connects to the PC and starts PowerShell in `%USERPROFILE%\Projects`.
 
 The Projects directory is the starting location, **not an SSH sandbox**. SSH runs with your Windows account’s normal file permissions. Keep SSH on a trusted local network or private Tailscale network; never expose it with a router port-forward.
@@ -136,13 +165,13 @@ For persistent access, VS Code documents `code tunnel service install`; the PC m
 
 ### Use the local OpenCode agent
 
-OpenCode is installed separately from Ki. This project’s `opencode.json` defaults to `ollama/qwen3:0.6b`; choose `ollama/qwen3:1.7b` from OpenCode’s `/models` menu for more demanding coding tasks. The project configuration restricts providers to local Ollama, blocks web search, and requires approval for file access, edits, shell commands, or folders outside the project.
+OpenCode is installed separately from Bee. This project’s `opencode.json` defaults to `ollama/qwen3:0.6b`; both configured models use two CPU threads and a 2048-token context to fit a low-memory laptop. Choose `ollama/qwen3:1.7b` from OpenCode’s `/models` menu for more demanding coding tasks. The project configuration restricts providers to local Ollama, blocks web search, and requires approval for file access, edits, shell commands, or folders outside the project.
 
-To view sessions in Tot, enable Ki’s **OpenCode monitor** in the dashboard and restart OpenCode so its plugin loads. Monitoring is optional and off by default. Ki keeps the project’s full path on the PC; Tot sees session and project labels, activity, messages, and pending permission requests.
+To view sessions in Tot, enable Bee’s **OpenCode monitor** in the dashboard and restart OpenCode so its plugin loads. Monitoring is optional and off by default. Bee keeps the project’s full path on the PC; Tot sees session and project labels, activity, messages, and pending permission requests.
 
 ### OpenCode sessions and Git on Tot
 
-On the PC, enable Ki’s **OpenCode monitor** and **Phone companion**, then pair Tot over trusted Wi-Fi or Tailscale. Open **Agents** in Tot to view sessions and messages, respond to a session, and review pending permission requests. A permission can be allowed once or denied; Tot does not remember or automatically grant approvals.
+On the PC, enable Bee’s **OpenCode monitor** and **Phone companion**, then pair Tot over trusted Wi-Fi or Tailscale. Open **Agents** in Tot to view sessions and messages, respond to a session, and review pending permission requests. A permission can be allowed once or denied; Tot does not remember or automatically grant approvals.
 
 Tot’s Git controls are limited to the verified repository associated with the selected OpenCode session. Status and diff are read-only. Stage, commit, pull, and push require confirmation. Commits use staged changes; pull is fast-forward-only and refuses to run when there are local changes; push uses the configured upstream.
 
@@ -152,11 +181,12 @@ OpenCode response speed depends mainly on local Ollama inference and the selecte
 
 ## Privacy and security
 
-- Chat and local model inference use Ollama on the PC; Ki does not call a cloud AI API for chat.
+- Chat and local model inference use Ollama on the PC; Bee does not call a cloud AI API for chat.
 - Optional web search sends your search query to the search provider.
-- Photos stay on the phone unless you choose Google Lens or explicitly ask Ki to analyze an image. Local image analysis sends the selected image to Ollama on your PC.
-- Ki reads VS Code clipboard text only after you press **Code**. Tot’s copied-selection action is also explicit.
-- Project edits require diff review and approval. Ki does not delete project files or run arbitrary terminal commands.
+- Photos stay on the phone unless you choose Google Lens or explicitly ask Bee to analyze an image. Local image analysis sends the selected image to Ollama on your PC.
+- Bee reads VS Code clipboard text only after you press **Code**. Tot’s copied-selection action is also explicit.
+- Bee's optional desktop focus awareness reads the foreground window title and Windows idle duration locally. It does not save or transmit window titles; disable it with `Ctrl+Alt+O` or open the buddy's right-click menu after enabling interaction with `Ctrl+Alt+I`. The bee is draggable by default; `Ctrl+Alt+I` toggles click-through. Right-click Bee and choose **Exit Bee** to close it. The hive dock stays interactive for its buttons and right-click exit menu.
+- Project edits require diff review and approval. Bee does not delete project files or run arbitrary terminal commands.
 - The phone bridge uses token-authenticated HTTP, which is not encrypted by itself. Use it only on a trusted private network; use Tailscale for encrypted access away from home. Do not port-forward the bridge port or expose it to the public internet.
 - OpenSSH and VS Code Tunnel are separate services and follow the Windows account’s permissions. Protect your Windows and GitHub/Microsoft accounts and stop services you no longer need.
 
@@ -169,6 +199,10 @@ Install the requirements as described above, then run:
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
+
+### Linux app
+
+Install dependencies with `requirements-linux.txt`, then start Bee with `python main.py` from the activated virtual environment. Linux-specific desktop launch and mascot shortcuts can be assigned in KDE Plasma; see [Fedora KDE shortcuts](docs/fedora-kde-shortcuts.md). Windows-only system integrations are unavailable.
 
 ### Android app
 
@@ -200,6 +234,10 @@ git push origin android-v0.1.15
 
 This is an example; replace it with the next unused version tag. GitHub Actions builds the release APK and publishes it to the matching GitHub Release.
 
+## Developer guide
+
+See [docs/architecture.md](docs/architecture.md) for the startup flow, module responsibilities, and platform boundaries.
+
 ## Repository layout
 
 ```text
@@ -207,10 +245,10 @@ This is an example; replace it with the next unused version tag. GitHub Actions 
 ├── .github/workflows/       # Android release automation
 ├── .opencode/plugins/       # OpenCode integration plugins
 ├── android/                 # Native Android companion (Tot)
-├── ki/                      # Windows desktop app and services
+├── bee/                      # Desktop app and services
 ├── tests/                   # Python unit tests
-├── Ki.vbs                   # Launch Ki without a terminal
-├── main.py                  # Windows application entry point
+├── Bee.vbs                   # Launch Bee without a terminal
+├── main.py                  # Desktop application entry point
 ├── opencode.json            # Project-local OpenCode settings
 └── requirements.txt         # Python dependencies
 ```

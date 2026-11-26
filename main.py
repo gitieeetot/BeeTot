@@ -1,13 +1,7 @@
-"""Compatibility entry point for the Ki desktop companion."""
+"""Run the Bee desktop application."""
 
-from ki.shared import *
-from ki.services import *
-from ki.startup import *
-from ki.chat import *
-from ki.dashboard import *
-from ki.panel import *
-from ki.robot import *
-from ki.app import *
+from bee.app import main
+
 
 if __name__ == "__main__":
     main()
