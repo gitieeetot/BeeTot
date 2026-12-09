@@ -26,6 +26,7 @@ from .project_workspace import (
     read_project_file,
     save_project_file,
 )
+from .notes_store import apply_sync_changes, list_sync_notes
 
 
 PHONE_BRIDGE_PORT = 8765
@@ -188,6 +189,33 @@ class PhoneCompanionServer(QObject):
 
             def do_GET(self):
                 route = urlsplit(self.path)
+                if route.path == "/api/notes":
+                    if not self._authorized():
+                        self._send_json(401, {"error": "Pairing token is invalid."})
+                        return
+                    if not bridge.enabled:
+                        self._send_json(503, {"error": "Phone companion is disabled."})
+                        return
+                    if not self._rate_allowed(limit=60):
+                        self._send_json(429, {"error": "Too many notes requests. Wait a minute and try again."})
+                        return
+                    try:
+                        query = parse_qs(route.query, keep_blank_values=True, max_num_fields=2)
+                        if set(query) - {"offset", "limit"}:
+                            raise ValueError("The notes page request is invalid.")
+                        offset = int(query.get("offset", ["0"])[0])
+                        limit = int(query.get("limit", ["50"])[0])
+                        if offset < 0 or limit < 1 or limit > 50:
+                            raise ValueError("Notes pages can request 1–50 entries.")
+                        notes, total = list_sync_notes(offset, limit)
+                    except (ValueError, TypeError) as error:
+                        self._send_json(400, {"error": str(error)})
+                        return
+                    except OSError:
+                        self._send_json(500, {"error": "Bee could not read local notes."})
+                        return
+                    self._send_json(200, {"notes": notes, "total": total, "offset": offset})
+                    return
                 if route.path in {"/api/projects", "/api/projects/file"}:
                     if not self._authorized():
                         self._send_json(401, {"error": "Pairing token is invalid."})
@@ -315,6 +343,7 @@ class PhoneCompanionServer(QObject):
                     "/api/agents/git",
                     "/api/projects/preview",
                     "/api/projects/save",
+                    "/api/notes/sync",
                 }:
                     self._send_json(404, {"error": "Not found."})
                     return
@@ -342,6 +371,10 @@ class PhoneCompanionServer(QObject):
                     payload = json.loads(self.rfile.read(content_length).decode("utf-8"))
                     if not isinstance(payload, dict):
                         raise ValueError("Request must be a JSON object.")
+                    if self.path == "/api/notes/sync":
+                        result = apply_sync_changes(payload.get("changes"))
+                        self._send_json(200, result)
+                        return
                     if self.path == "/api/projects/preview":
                         result = preview_project_file(
                             payload.get("path"),

@@ -448,7 +448,12 @@ class OpenCodeMonitor:
     PLUGIN_MARKER = "Bee Companion OpenCode agent bridge"
 
     def __init__(self):
-        self.directory = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "Bee"
+        # Follow each OS's standard per-user data folder so Bee and its OpenCode plugin agree.
+        if sys.platform == "win32":
+            data_home = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
+        else:
+            data_home = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local" / "share")))
+        self.directory = data_home / "Bee"
         self.preference_path = self.directory / "opencode_monitor_enabled.json"
         self.bridge_path = self.directory / "opencode_monitor.json"
         self.plugin_source = APP_DIR / ".opencode" / "plugins" / "ki-agent-bridge.js"

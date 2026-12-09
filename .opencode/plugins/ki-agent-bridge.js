@@ -1,4 +1,4 @@
-// Ki Companion OpenCode agent bridge. Phone actions remain explicit and one-shot.
+// Bee's OpenCode agent bridge. Phone actions remain explicit and one-shot.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -9,11 +9,14 @@ const allowedEvents = new Set([
 ]);
 
 function bridgeConfig() {
-  const local = process.env.LOCALAPPDATA;
-  if (!local) return null;
+  // Match Bee's per-user data path on both Windows and Linux.
+  const dataHome = process.platform === "win32"
+    ? process.env.LOCALAPPDATA
+    : (process.env.XDG_DATA_HOME || path.join(process.env.HOME || "", ".local", "share"));
+  if (!dataHome) return null;
   try {
     const value = JSON.parse(
-      fs.readFileSync(path.join(local, "Ki", "opencode_monitor.json"), "utf8"),
+      fs.readFileSync(path.join(dataHome, "Bee", "opencode_monitor.json"), "utf8"),
     );
     return Number.isInteger(value.port) && typeof value.token === "string" &&
       value.protocol === 2 ? value : null;

@@ -18,11 +18,11 @@ import java.net.URISyntaxException
 import java.net.URL
 
 private const val GITHUB_RELEASES_URL =
-    "https://api.github.com/repos/gitieeetot/Ki_Companion/releases?per_page=20"
+    "https://api.github.com/repos/gitieeetot/BeeTot/releases?per_page=20"
 private const val GITHUB_RELEASES_FEED_URL =
-    "https://github.com/gitieeetot/Ki_Companion/releases.atom"
+    "https://github.com/gitieeetot/BeeTot/releases.atom"
 private const val GITHUB_RELEASE_DOWNLOAD_BASE =
-    "https://github.com/gitieeetot/Ki_Companion/releases/download/"
+    "https://github.com/gitieeetot/BeeTot/releases/download/"
 private const val UPDATE_APK_NAME = "TotCompanion.apk"
 private const val MAX_UPDATE_SIZE = 100L * 1024 * 1024
 private val RELEASE_VERSION_CODE_REGEX = Regex("""Ki-Companion-Version-Code:\s*(\d+)""", RegexOption.IGNORE_CASE)
@@ -155,7 +155,7 @@ private fun releaseTagFromFeedLink(link: String?): String? {
     if (uri.scheme != "https" || uri.host != "github.com" ||
         uri.rawQuery != null || uri.rawFragment != null
     ) return null
-    val match = Regex("^/gitieeetot/Ki_Companion/releases/tag/(android-v\\d+\\.\\d+\\.\\d+)$")
+    val match = Regex("^/gitieeetot/BeeTot/releases/tag/(android-v\\d+\\.\\d+\\.\\d+)$")
         .matchEntire(uri.path) ?: return null
     return match.groupValues[1]
 }

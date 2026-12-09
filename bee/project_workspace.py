@@ -71,9 +71,16 @@ class ProjectFileConflictError(ValueError):
     pass
 
 
-def _project_root() -> Path:
-    profile = os.environ.get("USERPROFILE")
-    configured_root = (Path(profile) if profile else Path.home()) / "Projects"
+def _project_root(project_root: str | os.PathLike[str] | None = None) -> Path:
+    # Keep the existing Tot default while allowing Bee's desktop IDE to select
+    # another explicit workspace without weakening the relative-path checks.
+    if project_root is None:
+        profile = os.environ.get("USERPROFILE")
+        configured_root = (Path(profile) if profile else Path.home()) / "Projects"
+    else:
+        configured_root = Path(project_root).expanduser()
+        if not configured_root.is_dir():
+            raise FileNotFoundError("Choose an existing project folder.")
     if _is_link_or_reparse_point(configured_root):
         raise ValueError("The Projects folder must not be a symbolic link or junction.")
     configured_root.mkdir(parents=True, exist_ok=True)
@@ -127,8 +134,13 @@ def _validated_relative_parts(relative_path: str, *, allow_root: bool) -> tuple[
     return parts
 
 
-def _resolve_project_path(relative_path: str, *, allow_root: bool = False) -> tuple[Path, Path]:
-    root = _project_root()
+def _resolve_project_path(
+    relative_path: str,
+    *,
+    allow_root: bool = False,
+    project_root: str | os.PathLike[str] | None = None,
+) -> tuple[Path, Path]:
+    root = _project_root(project_root)
     parts = _validated_relative_parts(relative_path, allow_root=allow_root)
     target = root.joinpath(*parts).resolve()
     if not _is_within_root(target, root):
@@ -145,8 +157,13 @@ def _is_editable_file(path: Path) -> bool:
     return path.name.casefold() in PROJECT_SPECIAL_FILES or path.suffix.casefold() in PROJECT_FILE_SUFFIXES
 
 
-def list_project_entries(relative_path: str = "") -> dict[str, object]:
-    root, directory = _resolve_project_path(relative_path, allow_root=True)
+def list_project_entries(
+    relative_path: str = "",
+    project_root: str | os.PathLike[str] | None = None,
+) -> dict[str, object]:
+    root, directory = _resolve_project_path(
+        relative_path, allow_root=True, project_root=project_root
+    )
     if not directory.is_dir():
         raise FileNotFoundError("That Projects folder does not exist.")
     entries = []
@@ -180,8 +197,11 @@ def list_project_entries(relative_path: str = "") -> dict[str, object]:
     }
 
 
-def read_project_file(relative_path: str) -> dict[str, str]:
-    root, file_path = _resolve_project_path(relative_path)
+def read_project_file(
+    relative_path: str,
+    project_root: str | os.PathLike[str] | None = None,
+) -> dict[str, str]:
+    root, file_path = _resolve_project_path(relative_path, project_root=project_root)
     if not file_path.is_file() or not _is_editable_file(file_path):
         raise FileNotFoundError("That editable project file was not found.")
     if file_path.stat().st_size > PROJECT_MAX_FILE_BYTES:
@@ -200,12 +220,17 @@ def read_project_file(relative_path: str) -> dict[str, str]:
     }
 
 
-def preview_project_file(relative_path: str, content: str, expected_sha256: str) -> dict[str, str]:
+def preview_project_file(
+    relative_path: str,
+    content: str,
+    expected_sha256: str,
+    project_root: str | os.PathLike[str] | None = None,
+) -> dict[str, str]:
     if not isinstance(content, str):
         raise ValueError("The edited file content must be text.")
     if not isinstance(expected_sha256, str) or re.fullmatch(r"[a-fA-F0-9]{64}", expected_sha256) is None:
         raise ValueError("The project file revision is invalid.")
-    original = read_project_file(relative_path)
+    original = read_project_file(relative_path, project_root)
     if original["sha256"] != expected_sha256:
         raise ProjectFileConflictError("This file changed on the PC. Reload it before reviewing or saving.")
     try:
@@ -227,11 +252,17 @@ def preview_project_file(relative_path: str, content: str, expected_sha256: str)
     return {"path": original["path"], "diff": diff, "sha256": original["sha256"]}
 
 
-def save_project_file(relative_path: str, content: str, expected_sha256: str) -> dict[str, str]:
-    preview = preview_project_file(relative_path, content, expected_sha256)
+def save_project_file(
+    relative_path: str,
+    content: str,
+    expected_sha256: str,
+    project_root: str | os.PathLike[str] | None = None,
+) -> dict[str, str]:
+    # Save keeps the same review hash and atomic replace path for every caller.
+    preview = preview_project_file(relative_path, content, expected_sha256, project_root)
     if not preview["diff"]:
         raise ValueError("There are no changes to save.")
-    root, file_path = _resolve_project_path(relative_path)
+    root, file_path = _resolve_project_path(relative_path, project_root=project_root)
     file_mode = stat.S_IMODE(file_path.stat().st_mode)
     if not file_mode & stat.S_IWUSR:
         raise PermissionError("That project file is read-only on the PC.")
@@ -251,7 +282,7 @@ def save_project_file(relative_path: str, content: str, expected_sha256: str) ->
             os.fsync(temporary_file.fileno())
             temporary_path = Path(temporary_file.name)
         os.chmod(temporary_path, file_mode)
-        current = read_project_file(relative_path)
+        current = read_project_file(relative_path, project_root)
         if current["sha256"] != expected_sha256:
             raise ProjectFileConflictError("This file changed on the PC. Reload it before reviewing or saving.")
         os.replace(temporary_path, file_path)

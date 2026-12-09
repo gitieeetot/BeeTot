@@ -10,6 +10,7 @@ from .panel import CompanionWindow
 from .phone_bridge import PhoneCompanionServer
 from .ssh_server import OpenSSHManager
 from .notepad import NotesWindow
+from .code_workspace import BeeCodeWorkspace
 from PySide6.QtGui import QCursor
 try:
     from PySide6.QtMultimedia import QSoundEffect
@@ -17,8 +18,6 @@ except ImportError:  # Audio remains optional on minimal Linux installs.
     QSoundEffect = None
 
 FLIGHT_CYCLES = 2
-FLIGHT_DISTANCE_X = 84
-FLIGHT_DISTANCE_Y = 48
 BEE_DIRECTION_NAMES = ("left", "front", "right")
 BEE_SPRITE_PADDING = 4
 BEE_SPRITE_SIZE = 24
@@ -270,7 +269,7 @@ BEE_DIRECTION_IMAGES = _build_bee_direction_images()
 class HiveDockWidget(QWidget):
     """Auto-expanding, click-through pixel hive anchored to the primary screen."""
 
-    WIDTH = 620
+    WIDTH = 660
     HEIGHT = 116
     COLLAPSED_WIDTH = 220
     COLLAPSED_HEIGHT = 36
@@ -551,8 +550,9 @@ class HiveDockWidget(QWidget):
             (QRectF(340, top, 43, 30), "Chat", False),
             (QRectF(387, top, 46, 30), "Panel", False),
             (QRectF(437, top, 46, 30), "Notes", False),
-            (QRectF(487, top, 46, 30), "Audio", False),
-            (QRectF(537, top, 46, 30), "Link", False),
+            (QRectF(487, top, 46, 30), "Code", False),
+            (QRectF(537, top, 46, 30), "Audio", False),
+            (QRectF(587, top, 46, 30), "Link", False),
         )
 
     def _count_triple_click(self, event):
@@ -617,6 +617,8 @@ class HiveDockWidget(QWidget):
                 self.robot.open_dashboard_audio_settings()
             elif label == "Notes" and self.robot is not None:
                 self.robot.open_notes()
+            elif label == "Code" and self.robot is not None:
+                self.robot.open_code_workspace()
             elif label == "Link" and self.robot is not None:
                 self.robot.open_dashboard_phone_companion()
             event.accept()
@@ -643,6 +645,13 @@ class RobotWidget(QWidget):
         self._drag_offset = None
         self._press_global = None
         self._dragging = False
+        self._drag_target_position = None
+        self._drag_settling_start = None
+        self._drag_settling_target = None
+        self._drag_settling_started = 0.0
+        self._drag_settling_duration = 0.16
+        self._drag_release_pointer = None
+        self._user_placed = False
         self._hotkey_down = False
         self._pet_sleep_hotkey_down = False
         self._pet_sleeping = False
@@ -682,6 +691,7 @@ class RobotWidget(QWidget):
         self._idle_pose_until = 0.0
         self._next_idle_pose = time.monotonic() + random.uniform(20, 34)
         self._flight_origin = None
+        self._flight_destination = None
         self._flight_started = 0.0
         self._flight_duration = 0.0
         self._flight_pattern = "oval"
@@ -689,10 +699,6 @@ class RobotWidget(QWidget):
         self._flight_bank_target = 0.0
         self._next_buzz_at = time.monotonic() + random.uniform(35.0, 65.0)
         self._next_idle_chirp_at = time.monotonic() + random.uniform(90.0, 150.0)
-        self._flight_return_start = None
-        self._flight_return_target = None
-        self._flight_return_started = 0.0
-        self._flight_return_duration = 0.0
         self.idle_expression = "neutral"
         self._next_idle_expression = time.monotonic() + random.uniform(6, 12)
         self._idle_expression_until = 0.0
@@ -729,6 +735,7 @@ class RobotWidget(QWidget):
         )
         self.chat = ChatWindow(self.set_state, self.react)
         self.notes_window = None
+        self.code_workspace = None
         self.bee_settings = QSettings("Ki", "KiDesktopAssistant")
         self.chat.audio_ready_callback = self.set_audio_ready
         self.chat.music_state_callback = self.set_music_singing
@@ -849,6 +856,13 @@ class RobotWidget(QWidget):
         self.notes_window.raise_()
         self.notes_window.activateWindow()
 
+    def open_code_workspace(self):
+        if self.code_workspace is None:
+            self.code_workspace = BeeCodeWorkspace(self, self)
+        self.code_workspace.show()
+        self.code_workspace.raise_()
+        self.code_workspace.activateWindow()
+
     def open_dashboard(self):
         self.show_companion("controls")
 
@@ -874,6 +888,28 @@ class RobotWidget(QWidget):
             max(min_x, min(position.x(), max_x)),
             max(min_y, min(position.y(), max_y)),
         )
+
+    def choose_idle_flight_destination(self, origin):
+        """Pick a safe resting spot on Bee's current monitor for the next flight."""
+        center = origin + QPoint(self.width() // 2, self.height() // 2)
+        screen = QApplication.screenAt(center) or QApplication.primaryScreen()
+        if screen is None:
+            return origin
+        area = screen.availableGeometry()
+        margin = 42
+        min_x = area.left() + margin
+        max_x = max(min_x, area.right() - self.width() + 1 - margin)
+        min_y = area.top() + margin
+        max_y = max(min_y, area.bottom() - self.height() + 1 - margin)
+
+        # Avoid tiny hops so each flight has a clear takeoff, journey, and landing.
+        destination = origin
+        for _attempt in range(12):
+            candidate = QPoint(random.randint(min_x, max_x), random.randint(min_y, max_y))
+            destination = self.clamp_to_safe_area(candidate, screen)
+            if math.hypot(destination.x() - origin.x(), destination.y() - origin.y()) > 220:
+                break
+        return destination
 
     def update_flight_direction(self, dx, dy):
         if abs(dx) + abs(dy) >= 1:
@@ -939,32 +975,23 @@ class RobotWidget(QWidget):
         self.update()
 
     def interrupt_idle_pose(self, expression="surprised"):
-        if self._flight_origin is not None and self._flight_return_start is None:
-            self._flight_return_start = self.pos()
-            self._flight_return_target = self._flight_origin
-            self._flight_return_started = time.monotonic()
-            self._flight_return_duration = 0.85
+        was_flying = self._flight_origin is not None
+        if was_flying:
+            # Keep her at the point where the user greeted or picked her up.
             self.react(expression, 1.0)
         self._flight_origin = None
+        self._flight_destination = None
         self._flight_started = 0.0
         self._flight_duration = 0.0
         self._idle_pose = None
         self._idle_pose_until = 0.0
-        if self._flight_return_start is None:
-            self._flight_return_target = None
-            self._flight_return_started = 0.0
-            self._flight_return_duration = 0.0
-
-    def finish_flight_return(self):
-        if self._flight_return_target is not None:
-            self.move(self.clamp_to_safe_area(self._flight_return_target))
-        self._flight_return_start = None
-        self._flight_return_target = None
-        self._flight_return_started = 0.0
-        self._flight_return_duration = 0.0
 
     def finish_idle_pose(self):
+        # Complete the journey at its destination instead of flying back to takeoff.
+        if self._flight_destination is not None:
+            self.move(self.clamp_to_safe_area(self._flight_destination))
         self._flight_origin = None
+        self._flight_destination = None
         self._flight_started = 0.0
         self._flight_duration = 0.0
         self._idle_pose = None
@@ -1223,12 +1250,13 @@ class RobotWidget(QWidget):
         changed = mode != self.activity_mode
         if changed:
             self.activity_mode = mode
+            # A new foreground activity can reclaim Bee after a user has placed her.
+            self._user_placed = False
             self._next_play_target = 0.0
             self._random_dance_until = 0.0
             self._idle_pose = None
             self._flight_origin = None
-            self._flight_return_start = None
-            self._flight_return_target = None
+            self._flight_destination = None
             self.update_hive_activity()
             self.update()
             self.apply_pet_input_mode()
@@ -1237,6 +1265,9 @@ class RobotWidget(QWidget):
             self.raise_()
             self.animator.start()
         if self.state != "idle" or self._docked_corner or self._drag_offset is not None:
+            return
+        if self._user_placed:
+            self._behavior_target = None
             return
 
         screen = QApplication.screenAt(self.frameGeometry().center()) or QApplication.primaryScreen()
@@ -1406,6 +1437,32 @@ class RobotWidget(QWidget):
         self._flight_bank += (self._flight_bank_target - self._flight_bank) * bank_response
         if pointer_speed > 1_400 and self.frameGeometry().contains(pointer):
             self.react("surprised", 0.55)
+        if self._dragging and self._drag_target_position is not None:
+            # Ease toward the latest mouse point so fast input does not make Bee jitter.
+            current = self.pos()
+            target = self._drag_target_position
+            dx, dy = target.x() - current.x(), target.y() - current.y()
+            response = 1.0 - math.exp(-24.0 * frame_delta)
+            next_position = QPoint(round(current.x() + dx * response), round(current.y() + dy * response))
+            self.update_flight_direction(next_position.x() - current.x(), next_position.y() - current.y())
+            screen = QApplication.screenAt(target + QPoint(self.width() // 2, self.height() // 2))
+            self.move(self.clamp_to_drag_area(next_position, screen))
+        elif self._drag_settling_target is not None and self._drag_settling_start is not None:
+            # Let the last eased movement finish before deciding whether to dock at an edge.
+            progress = min(1.0, (now - self._drag_settling_started) / self._drag_settling_duration)
+            eased = progress * progress * (3 - 2 * progress)
+            start, target = self._drag_settling_start, self._drag_settling_target
+            settled = QPoint(
+                round(start.x() + (target.x() - start.x()) * eased),
+                round(start.y() + (target.y() - start.y()) * eased),
+            )
+            self.move(self.clamp_to_drag_area(settled))
+            if progress >= 1.0:
+                pointer_at_release = self._drag_release_pointer or self.frameGeometry().center()
+                self._drag_settling_start = None
+                self._drag_settling_target = None
+                self._drag_release_pointer = None
+                self.snap_to_nearest_corner(pointer_at_release)
         if self._behavior_target is not None and not self._docked_corner and self._drag_offset is None:
             dt = min(0.1, max(0.001, now - self._last_motion_at))
             self._last_motion_at = now
@@ -1444,21 +1501,6 @@ class RobotWidget(QWidget):
             self.expression = None
         if now >= self._click_fx_until:
             self._click_fx_kind = ""
-        if self._flight_return_start is not None and self._flight_return_target is not None and not self._docked_corner:
-            progress = min(
-                1.0,
-                max(0.0, (now - self._flight_return_started) / self._flight_return_duration),
-            )
-            eased = progress * progress * (3 - 2 * progress)
-            start = self._flight_return_start
-            target = self._flight_return_target
-            return_position = QPoint(
-                round(start.x() + (target.x() - start.x()) * eased),
-                round(start.y() + (target.y() - start.y()) * eased),
-            )
-            self.move(self.clamp_to_safe_area(return_position))
-            if progress >= 1:
-                self.finish_flight_return()
         if self.state == "idle" and not self.music_singing and self.activity_mode == "idle":
             if self._random_dance_until and now >= self._random_dance_until:
                 self._random_dance_until = 0.0
@@ -1481,7 +1523,7 @@ class RobotWidget(QWidget):
             ):
                 self._idle_pose = random.choice(("fly", "fly", "stand", "sit"))
                 pose_duration = (
-                    random.uniform(12.0, 16.0)
+                    random.uniform(15.0, 21.0)
                     if self._idle_pose == "fly"
                     else random.uniform(3.0, 5.0)
                 )
@@ -1489,6 +1531,7 @@ class RobotWidget(QWidget):
                 self._next_idle_pose = self._idle_pose_until
                 if self._idle_pose == "fly":
                     self._flight_origin = self.pos()
+                    self._flight_destination = self.choose_idle_flight_destination(self._flight_origin)
                     self._flight_started = now
                     self._flight_duration = self._idle_pose_until - now
                     self._flight_pattern = random.choice(FLIGHT_PATTERNS)
@@ -1498,22 +1541,35 @@ class RobotWidget(QWidget):
                     self.react("sleepy", 1.0)
                 else:
                     self.react("curious", 1.0)
-            if self._idle_pose == "fly" and self._flight_origin is not None:
+            if (
+                self._idle_pose == "fly"
+                and self._flight_origin is not None
+                and self._flight_destination is not None
+            ):
                 progress = min(1.0, max(0.0, (now - self._flight_started) / self._flight_duration))
                 envelope = math.sin(math.pi * progress)
                 step_phase = math.tau * FLIGHT_CYCLES * progress
+                # A slow eased journey carries Bee to a new rest point; each pattern adds
+                # a gentle arc around the route while fading out cleanly at takeoff/landing.
+                eased_progress = progress * progress * (3 - 2 * progress)
+                start = self._flight_origin
+                destination = self._flight_destination
                 if self._flight_pattern == "figure_eight":
-                    x_path, y_path = math.sin(step_phase), math.sin(step_phase * 2) * 0.5
+                    offset_x = math.sin(step_phase) * 34 * envelope
+                    offset_y = math.sin(step_phase * 2) * 24 * envelope
                 elif self._flight_pattern == "swoop":
-                    x_path, y_path = math.sin(step_phase) * 0.72, math.cos(step_phase * 0.5)
+                    offset_x = math.sin(step_phase) * 26 * envelope
+                    offset_y = (-42 + math.sin(step_phase * 0.5) * 14) * envelope
                 elif self._flight_pattern == "wander":
-                    x_path = math.sin(step_phase) * 0.78 + math.sin(step_phase * 0.5) * 0.22
-                    y_path = math.cos(step_phase * 1.5) * 0.62
+                    offset_x = (math.sin(step_phase) * 0.72 + math.sin(step_phase * 0.5) * 0.28) * 32 * envelope
+                    offset_y = math.cos(step_phase * 1.5) * 24 * envelope
                 else:
-                    x_path, y_path = math.sin(step_phase), math.cos(step_phase)
-                horizontal = round(FLIGHT_DISTANCE_X * x_path * envelope)
-                vertical = round(FLIGHT_DISTANCE_Y * y_path * envelope)
-                flight_position = self._flight_origin + QPoint(horizontal, vertical)
+                    offset_x = math.cos(step_phase) * 30 * envelope
+                    offset_y = math.sin(step_phase) * 22 * envelope
+                flight_position = QPoint(
+                    round(start.x() + (destination.x() - start.x()) * eased_progress + offset_x),
+                    round(start.y() + (destination.y() - start.y()) * eased_progress + offset_y),
+                )
                 self.update_flight_direction(
                     flight_position.x() - self.x(),
                     flight_position.y() - self.y(),
@@ -1774,9 +1830,13 @@ class RobotWidget(QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             if self._position_animation is not None:
                 self._position_animation.stop()
+            self._drag_settling_start = None
+            self._drag_settling_target = None
+            self._drag_release_pointer = None
             self._press_global = event.globalPosition().toPoint()
             self._drag_offset = self._press_global - self.frameGeometry().topLeft()
             self._last_drag_global = self._press_global
+            self._drag_target_position = self.pos()
             self._dragging = False
             event.accept()
 
@@ -1844,6 +1904,7 @@ class RobotWidget(QWidget):
         )
         apply_pixel_ui(menu)
         menu.addAction("Open Bee Notes", self.open_notes)
+        menu.addAction("Open Code + Agents", self.open_code_workspace)
         menu.addSeparator()
         menu.addAction("Open chat", self.open_chat)
         menu.addAction("Open control panel", self.open_dashboard)
@@ -1949,11 +2010,10 @@ class RobotWidget(QWidget):
                     self.update()
                     event.accept()
                     return
-                self._flight_return_start = None
-                self._flight_return_target = None
-                self._flight_return_started = 0.0
-                self._flight_return_duration = 0.0
                 self._dragging = True
+                # A manual placement takes priority over focus-following until activity changes.
+                self._user_placed = True
+                self._behavior_target = None
                 self.setCursor(Qt.CursorShape.ClosedHandCursor)
             if self._last_drag_global is not None:
                 delta = current - self._last_drag_global
@@ -1976,7 +2036,7 @@ class RobotWidget(QWidget):
                 )
                 if fully_visible:
                     self._docked_corner = None
-            self.move(next_position)
+            self._drag_target_position = next_position
             self.raise_()
             self.update()
             event.accept()
@@ -1989,21 +2049,36 @@ class RobotWidget(QWidget):
             self._press_global = None
             self._drag_offset = None
             self._dragging = False
+            self._drag_target_position = None
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             self.handle_face_double_click()
             event.accept()
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self._drag_offset is not None:
-            distance = (event.globalPosition().toPoint() - self._press_global).manhattanLength()
+            release_pointer = event.globalPosition().toPoint()
+            distance = (release_pointer - self._press_global).manhattanLength()
             was_dragging = self._dragging
+            release_position = None
+            if was_dragging:
+                # Use the release event itself so a fast final hand movement is not lost.
+                release_position = self.clamp_to_drag_area(
+                    release_pointer - self._drag_offset,
+                    QApplication.screenAt(release_pointer),
+                )
             self._drag_offset = None
             self._press_global = None
             self._last_drag_global = None
             self._dragging = False
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             if not was_dragging and distance < QApplication.startDragDistance():
+                self._drag_target_position = None
                 self.react_to_tap()
             elif was_dragging:
-                self.snap_to_nearest_corner(event.globalPosition().toPoint())
+                self._user_placed = True
+                self._drag_settling_start = self.pos()
+                self._drag_settling_target = release_position or self._drag_target_position or self.pos()
+                self._drag_settling_started = time.monotonic()
+                self._drag_release_pointer = release_pointer
+                self._drag_target_position = None
             event.accept()

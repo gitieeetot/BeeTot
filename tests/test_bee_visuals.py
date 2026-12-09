@@ -61,7 +61,7 @@ class BeeVisualTests(unittest.TestCase):
     def test_hive_dock_has_the_requested_pixel_ui_actions(self):
         labels = tuple(label for _rect, label, _active in HiveDockWidget.action_buttons())
 
-        self.assertEqual(labels, ("CHAT", "PANEL", "SETTINGS", "CONNECT"))
+        self.assertEqual(labels, ("Chat", "Panel", "Notes", "Code", "Audio", "Link"))
         self.assertEqual(BEE_PIXEL_SIZE, 4)
 
     def test_settings_and_connections_do_not_open_the_panel(self):

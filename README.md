@@ -1,15 +1,15 @@
-# Bee & Tot
+# BeeTot
 
 **A local-first AI companion for Windows and Linux, with an Android companion for working on the go.**
 
-[![Latest Android release](https://img.shields.io/github/v/release/gitieeetot/Ki_Companion?display_name=tag&label=Android%20release)](https://github.com/gitieeetot/Ki_Companion/releases/latest)
-[![Android release workflow](https://github.com/gitieeetot/Ki_Companion/actions/workflows/android-release.yml/badge.svg)](https://github.com/gitieeetot/Ki_Companion/actions/workflows/android-release.yml)
+[![Latest Android release](https://img.shields.io/github/v/release/gitieeetot/BeeTot?display_name=tag&label=Android%20release)](https://github.com/gitieeetot/BeeTot/releases/latest)
+[![Android build workflow](https://github.com/gitieeetot/BeeTot/actions/workflows/android-build.yml/badge.svg)](https://github.com/gitieeetot/BeeTot/actions/workflows/android-build.yml)
 
-**[Download Tot for Android](https://github.com/gitieeetot/Ki_Companion/releases/latest/download/TotCompanion.apk)** · [Browse all releases](https://github.com/gitieeetot/Ki_Companion/releases)
+**[Download Tot for Android](https://github.com/gitieeetot/BeeTot/releases/latest/download/TotCompanion.apk)** · [Browse all releases](https://github.com/gitieeetot/BeeTot/releases)
 
 Bee is a desktop companion powered by local Ollama models. Tot is its Android companion for chat and remote project work. Pairing is opt-in; actions that change PC files or approve agent requests require your review.
 
-Windows is the primary desktop platform. Linux support is being added for dual-boot use: local chat, the Qt desktop UI, and microphone input are intended to work. Fedora KDE users can bind Bee’s app and mascot shortcuts in System Settings; Windows-only integrations still include system audio loopback, Windows speech settings, SSH service controls, and Bee's built-in global shortcut listener.
+Windows and Fedora KDE are supported desktop targets, including dual-boot use on the same laptop. Bee's desktop interface, local Ollama chat, microphone input, notes, code workspace, and phone bridge are designed to work on both. Linux uses KDE shortcuts for app and mascot toggles; Windows-only integrations include system audio loopback, Windows speech settings, SSH service controls, and Bee's built-in global shortcut listener. See [Run Bee on Linux](#run-bee-on-linux) for Fedora setup.
 
 ## Contents
 
@@ -17,6 +17,8 @@ Windows is the primary desktop platform. Linux support is being added for dual-b
 - [Requirements](#requirements)
 - [Install and run Bee](#install-and-run-bee)
 - [Use Tot with Bee](#use-tot-with-bee)
+- [Use Bee Notes](#use-bee-notes)
+- [Use the Code and Agents dock](#use-the-code-and-agents-dock)
 - [Use the local OpenCode agent](#use-the-local-opencode-agent)
 - [Privacy and security](#privacy-and-security)
 - [Build and test](#build-and-test)
@@ -33,7 +35,9 @@ Windows is the primary desktop platform. Linux support is being added for dual-b
 - Optional web search. Search queries go to the search provider; AI responses are generated locally.
 - English speech recognition with Vosk, Windows text-to-speech, and optional microphone or system-audio input.
 - Review-first project mode for supported text files in a selected folder. Bee shows a diff before saving and backs up existing files.
-- A pixel-art Queen Bee with a jeweled crown, three-frame wing flaps, gentle looping flight, and a compact top-center hive that opens on hover. The expanded hive provides Chat, Panel, Audio Settings, and Phone Link actions, plus a compact Agent Status button that reveals the live OpenCode panel only when needed. The island folds five seconds after the pointer leaves, and clicking within it keeps it open. On Windows, `Ctrl+Alt+K` starts Bee or closes the running app, and `Ctrl+Alt+B` hides or wakes the bee while the app stays running. Fedora KDE can bind the same commands as global shortcuts; see [Fedora KDE shortcuts](docs/fedora-kde-shortcuts.md). Chat and the dashboard open in an always-on-top tool window without a taskbar button; page switching is handled from the hive. Audio Settings and Phone Link open directly from the hive without opening the dashboard. Connections keeps the phone-pairing controls and includes the OpenCode status and monitor card. The bee starts at the hive, follows eased motion within safe screen bounds, flutters its wings, and glances toward the pointer or reacts to Bee activity. Bee is draggable by default; use `Ctrl+Alt+I` or the right-click menu to turn click-through on when you want clicks to reach windows behind Bee. Right-click Bee and choose **Exit Bee** to close the app. Chat, dashboard, settings, and the hive use a consistent dark-hive and honey-gold pixel-game palette with rounded controls and crisp monospace text. Bee and hive animation run at 30 frames per second; model, voice, and search work remains in background workers. Optional local focus awareness checks the foreground title and system-idle time every four seconds; disable it with `Ctrl+Alt+O`.
+- A pixel-art Queen Bee with a jeweled crown, three-frame wing flaps, gentle looping flight, and a compact top-center hive that opens on hover. The expanded hive provides Chat, Panel, Notes, Code, Audio, and Link actions, plus a compact Agent Status button that reveals the live OpenCode panel only when needed. The island folds five seconds after the pointer leaves, and clicking within it keeps it open. On Windows, `Ctrl+Alt+K` starts Bee or closes the running app, and `Ctrl+Alt+B` hides or wakes the bee while the app stays running. Fedora KDE can bind the same commands as global shortcuts; see [Fedora KDE shortcuts](docs/fedora-kde-shortcuts.md). Chat and the dashboard open in an always-on-top tool window without a taskbar button; page switching is handled from the hive. Audio Settings and Phone Link open directly from the hive without opening the dashboard. Connections keeps the phone-pairing controls and includes the OpenCode status and monitor card. The bee starts at the hive, follows eased motion within safe screen bounds, flutters her wings, and glances toward the pointer or reacts to Bee activity. Dragging now eases with the pointer; after a manual move Bee stays at that spot, and idle flights travel across the current screen before landing at a new safe resting place. Right-click Bee and choose **Exit Bee** to close the app. Chat, dashboard, settings, and the hive use a consistent dark-hive and honey-gold pixel-game palette with rounded controls and crisp monospace text. Bee and hive animation run at 30 frames per second; model, voice, and search work remains in background workers. Optional local focus awareness checks the foreground title and system-idle time every four seconds; disable it with `Ctrl+Alt+O`.
+- **Bee Notes:** a local rich-text notebook with page search, tags, All/Recent/Checklist views, headings, lists, click-to-toggle checklists, callouts, code formatting, links, and tables. Notes save automatically on the computer, support `Ctrl+Shift+N` for a page and `Ctrl+S` to save immediately, and can be synced with Tot while paired; stale edits are preserved as separate conflict copies.
+- **Code + Agents dock window:** a VS Code-style activity rail, Explorer with open editors, multi-file tabs, line-numbered editor, minimap, status bar, and resizable Problems/Output/Terminal panel, plus a separate OpenCode session and permission view. Named tasks include Python checks and Android builds. Every task shows its exact command and asks before running; Bee does not expose an unrestricted command prompt. File changes use a preview diff and hash check before saving.
 
 ### Tot for Android
 
@@ -43,12 +47,13 @@ Windows is the primary desktop platform. Linux support is being added for dual-b
 - **Termux SSH:** open a Windows terminal on the PC, starting in `%USERPROFILE%\Projects`.
 - **Remote VS Code:** open a VS Code Tunnel in the phone browser.
 - OpenCode session and permission review, plus confirmed Git actions for the repository associated with a selected session.
+- Offline Notes pages with search, tags, basic formatting, a phone cache, and manual sync through Bee's paired connection. Concurrent edits are preserved as separate conflict copies.
 - An optional floating, fuzzy voxel-style pixel bee with a matching hexagonal bee-house cue and a brief sync flash after a successful Git push, plus an in-app updater for public GitHub releases.
 
 ## Requirements
 
 - Windows 10 or later.
-- Linux with a working desktop session (Linux support is in progress).
+- Fedora KDE or another Linux desktop with a working Qt session.
 - Python 3.10 or later.
 - Ollama for Windows or Linux and a compatible local model.
 - An internet connection for initial downloads and optional web search.
@@ -119,7 +124,7 @@ python -m pip install -r requirements-linux.txt
 sh run-linux.sh
 ```
 
-Install Ollama for Linux and download a model as described above. Microphone input uses PortAudio. System-output capture and Windows SSH service management are Windows-only. Fedora KDE users can configure the desktop shortcuts described in [Fedora KDE shortcuts](docs/fedora-kde-shortcuts.md). The Android app can pair with Bee when both devices are connected to the same trusted network.
+If your checkout is on a Windows partition, open it from Fedora and run the commands in the project folder. For smoother Linux use, keep a separate checkout on the Linux filesystem and pull the same GitHub repository there; do not share the Windows `.venv` between operating systems. Install Ollama for Linux and download a model as described above. Microphone input uses PortAudio. System-output capture and Windows SSH service management are Windows-only. Fedora KDE users can configure the desktop shortcuts described in [Fedora KDE shortcuts](docs/fedora-kde-shortcuts.md). The Android app can pair with Bee when both devices are connected to the same trusted network.
 
 ## Use Tot with Bee
 
@@ -137,6 +142,18 @@ Bee’s phone bridge is disabled by default and binds to private network or Tail
 From Tot, choose **Workspace & connections → Browse Projects in Tot**. Open an existing supported text file, make edits, tap **Review diff**, then choose **Save reviewed diff** only if the changes look right. Tot supports UTF-8 text files up to 256 KB and does not create or delete files.
 
 The in-app browser uses Bee’s paired phone connection and is limited to `%USERPROFILE%\Projects`. It excludes Git metadata, symbolic links, most hidden files, and unsupported file types. Files changed on the PC since they were opened must be reloaded before saving.
+
+### Sync Notes
+
+Open **Notes** in Tot to create pages that remain available offline. Pair Tot with Bee, then choose **Sync with Bee** to send pending phone edits and fetch desktop notes. Bee uses note revision numbers to detect stale edits; if the same page changed on both devices, Bee keeps the incoming version as a separate conflict copy instead of silently overwriting either edit. Deletions sync as tombstones so they are not reintroduced by another device.
+
+### Use Bee Notes
+
+Choose **Notes** in the desktop hive or open Notes from Bee's companion window. Pages save automatically in the user's app-data folder. Use the editor toolbar for headings, emphasis, lists, task boxes (click a box to toggle it), callouts, code, links, tables, and dividers. Search checks page titles, tags, and content. Notes stay on the computer unless you explicitly sync them through a paired Tot connection.
+
+### Use the Code and Agents dock
+
+Choose **Code** in the hive or **Open Code + Agents** from Bee's right-click menu. The Agents tab shows monitored OpenCode sessions, recent activity, and pending permission requests; approvals are one-time and require an explicit click. The Code tab opens a selected folder, lets you edit existing text files, and previews a diff before a reviewed save. Its task picker offers named Python syntax and unit-check commands plus an Android debug build when the Android project is available. Bee displays each command and working folder and waits for confirmation before starting it. Output, detected problems, and local service links appear in separate views; there is no general-purpose shell in the window.
 
 ### Open a PC terminal with Termux
 
@@ -216,7 +233,7 @@ The APK is written to `android\app\build\outputs\apk\debug\app-debug.apk`. Andro
 
 ## Publish an Android release
 
-The [Android release workflow](.github/workflows/android-release.yml) builds and publishes a signed `TotCompanion.apk` when a version tag matching `android-v*` is pushed. The workflow requires these GitHub Actions repository secrets:
+The [Android build workflow](.github/workflows/android-build.yml) creates a debug APK artifact on pushes and pull requests. It is useful for previewing changes, but it is signed with a debug key and cannot update a release-signed installation. The [Android release workflow](.github/workflows/android-release.yml) builds and publishes a signed `TotCompanion.apk` when a version tag matching `android-v*` is pushed. The release workflow requires these GitHub Actions repository secrets:
 
 - `KI_RELEASE_KEYSTORE_BASE64`
 - `KI_RELEASE_STORE_PASSWORD`
@@ -242,7 +259,7 @@ See [docs/architecture.md](docs/architecture.md) for the startup flow, module re
 
 ```text
 .
-├── .github/workflows/       # Android release automation
+├── .github/workflows/       # Android build and release automation
 ├── .opencode/plugins/       # OpenCode integration plugins
 ├── android/                 # Native Android companion (Tot)
 ├── bee/                      # Desktop app and services

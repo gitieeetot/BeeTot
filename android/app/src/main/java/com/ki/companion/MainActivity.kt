@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -59,6 +60,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
@@ -113,6 +115,7 @@ import java.net.UnknownHostException
 import java.net.URL
 import java.util.Base64
 import java.util.Locale
+import java.util.UUID
 
 private val KiBackground = Color(0xFF090909)
 private val KiSurface = Color(0xFF111110)
@@ -178,6 +181,17 @@ private data class ProjectEntry(
 private data class ProjectDirectory(val path: String, val entries: List<ProjectEntry>)
 private data class ProjectFile(val path: String, val content: String, val sha256: String)
 private data class ProjectPreview(val diff: String, val sha256: String)
+// Notes remain cached on Tot so edits can be made offline and reconciled on the next sync.
+private data class TotNote(
+    val id: String,
+    val title: String,
+    val tags: String,
+    val contentHtml: String,
+    val revision: Int,
+    val updatedAt: String,
+    val deleted: Boolean = false,
+    val dirty: Boolean = false,
+)
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -197,7 +211,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = BeeColorScheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = KiBackground) {
-                    KiCompanionScreen(this)
+                    BeeTotScreen(this)
                 }
             }
         }
@@ -205,7 +219,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun KiCompanionScreen(context: Context) {
+private fun BeeTotScreen(context: Context) {
     val preferences = remember { context.getSharedPreferences("ki_companion", Context.MODE_PRIVATE) }
     val host = remember { mutableStateOf(preferences.getString("host", "") ?: "") }
     val token = remember { mutableStateOf(preferences.getString("token", "") ?: "") }
@@ -255,6 +269,15 @@ private fun KiCompanionScreen(context: Context) {
     val showImageTextReview = remember { mutableStateOf(false) }
     val imageOcrBusy = remember { mutableStateOf(false) }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    val notes = remember {
+        mutableStateListOf<TotNote>().apply {
+            addAll(loadCachedNotes(preferences.getString("notes_cache", "[]") ?: "[]"))
+        }
+    }
+    val showNotesDialog = remember { mutableStateOf(false) }
+    val selectedNoteId = remember { mutableStateOf("") }
+    val notesSyncBusy = remember { mutableStateOf(false) }
+    val notesStatus = remember { mutableStateOf("Notes are saved locally on this phone.") }
     val agentSessions = remember { mutableStateListOf<AgentSession>() }
     val agentPermissions = remember { mutableStateListOf<AgentPermission>() }
     val agentEvents = remember { mutableStateListOf<AgentEvent>() }
@@ -281,6 +304,69 @@ private fun KiCompanionScreen(context: Context) {
     }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+
+    fun persistNotesCache() {
+        // The phone copy is durable even if Bee or the Wi-Fi link is unavailable.
+        preferences.edit().putString("notes_cache", encodeCachedNotes(notes)).apply()
+    }
+
+    fun updateNote(changed: TotNote) {
+        val index = notes.indexOfFirst { it.id == changed.id }
+        if (index >= 0) {
+            notes[index] = changed.copy(dirty = true, updatedAt = java.time.Instant.now().toString())
+            persistNotesCache()
+        }
+    }
+
+    fun createNote() {
+        // Compact UUIDs match the stable IDs stored by Bee's SQLite notebook.
+        val note = TotNote(UUID.randomUUID().toString().replace("-", ""), "Untitled", "", "", 0, java.time.Instant.now().toString(), dirty = true)
+        notes.add(0, note)
+        selectedNoteId.value = note.id
+        persistNotesCache()
+    }
+
+    fun syncNotes() {
+        if (host.value.isBlank() || token.value.isBlank()) {
+            notesStatus.value = "Pair Tot with Bee before syncing. Your phone notes stay saved here."
+            return
+        }
+        if (notesSyncBusy.value) return
+        notesSyncBusy.value = true
+        notesStatus.value = "Syncing notes with Bee…"
+        val localSnapshot = notes.toList()
+        scope.launch {
+            try {
+                val synced = withContext(Dispatchers.IO) {
+                    syncNotesWithPc(host.value, token.value, localSnapshot)
+                }
+                // Keep edits made while the network requests were running for the next sync.
+                val editsMadeDuringSync = notes.filter { it.dirty }
+                val merged = synced.toMutableList()
+                editsMadeDuringSync.forEach { liveEdit ->
+                    val index = merged.indexOfFirst { it.id == liveEdit.id }
+                    if (index >= 0) merged[index] = liveEdit else merged.add(liveEdit)
+                }
+                notes.clear()
+                notes.addAll(merged)
+                persistNotesCache()
+                if (notes.none { it.id == selectedNoteId.value && !it.deleted }) {
+                    selectedNoteId.value = notes.firstOrNull { !it.deleted }?.id.orEmpty()
+                }
+                val conflictCount = notes.count { it.title.contains("conflict copy", ignoreCase = true) }
+                notesStatus.value = if (conflictCount > 0) {
+                    "Synced. A conflicting edit was kept as a separate copy."
+                } else {
+                    "Synced ${notes.count { !it.deleted }} note(s) with Bee."
+                }
+            } catch (error: Exception) {
+                // Keep the local cache untouched so offline edits can be retried later.
+                notesStatus.value = "Not synced · phone edits are safe here. ${describeNetworkError(error)}"
+            } finally {
+                notesSyncBusy.value = false
+            }
+        }
+    }
     val phoneTts = remember(context) {
         TextToSpeech(context) { result ->
             ttsReady.value = result == TextToSpeech.SUCCESS
@@ -1117,6 +1203,12 @@ private fun KiCompanionScreen(context: Context) {
                 Text("Agents", color = KiAccent, fontWeight = FontWeight.SemiBold)
             }
             TextButton(onClick = {
+                selectedNoteId.value = notes.firstOrNull { !it.deleted }?.id.orEmpty()
+                showNotesDialog.value = true
+            }) {
+                Text("Notes", color = KiAccent, fontWeight = FontWeight.SemiBold)
+            }
+            TextButton(onClick = {
                 showSettings.value = true
                 refreshChatModels()
             }) {
@@ -1405,6 +1497,25 @@ private fun KiCompanionScreen(context: Context) {
                     Text("Cancel", color = KiMuted)
                 }
             },
+        )
+    }
+
+    if (showNotesDialog.value) {
+        TotNotesDialog(
+            notes = notes.toList(),
+            selectedNoteId = selectedNoteId.value,
+            syncing = notesSyncBusy.value,
+            paired = host.value.isNotBlank() && token.value.isNotBlank(),
+            status = notesStatus.value,
+            onSelect = { selectedNoteId.value = it },
+            onUpdate = { updateNote(it) },
+            onCreate = { createNote() },
+            onDelete = { note ->
+                updateNote(note.copy(deleted = true))
+                selectedNoteId.value = notes.firstOrNull { !it.deleted && it.id != note.id }?.id.orEmpty()
+            },
+            onSync = { syncNotes() },
+            onDismiss = { showNotesDialog.value = false },
         )
     }
 
@@ -2442,6 +2553,158 @@ private fun KiCompanionScreen(context: Context) {
 }
 
 @Composable
+private fun TotNotesDialog(
+    notes: List<TotNote>,
+    selectedNoteId: String,
+    syncing: Boolean,
+    paired: Boolean,
+    status: String,
+    onSelect: (String) -> Unit,
+    onUpdate: (TotNote) -> Unit,
+    onCreate: () -> Unit,
+    onDelete: (TotNote) -> Unit,
+    onSync: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val configuration = LocalConfiguration.current
+    val search = remember { mutableStateOf("") }
+    val activeNotes = notes.filterNot { it.deleted }
+    val matchingNotes = activeNotes.filter { note ->
+        search.value.isBlank() ||
+            note.title.contains(search.value, ignoreCase = true) ||
+            note.tags.contains(search.value, ignoreCase = true) ||
+            noteHtmlToPlain(note.contentHtml).contains(search.value, ignoreCase = true)
+    }
+    val selected = activeNotes.firstOrNull { it.id == selectedNoteId }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.98f)
+                .height((configuration.screenHeightDp * 0.82f).dp),
+            shape = RoundedCornerShape(9.dp),
+            color = KiBackground,
+            border = BorderStroke(1.dp, KiBorder),
+        ) {
+            Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.width(190.dp).fillMaxHeight()
+                        .clip(RoundedCornerShape(6.dp)).background(KiSurface).padding(9.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("TOT NOTES", color = KiAccent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = search.value,
+                        onValueChange = { search.value = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Search pages…", color = KiMuted) },
+                        colors = kiTextFieldColors(),
+                    )
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        itemsIndexed(matchingNotes) { _, note ->
+                            val isSelected = note.id == selectedNoteId
+                            TextButton(
+                                onClick = { onSelect(note.id) },
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
+                                    .background(if (isSelected) KiSurfaceRaised else Color.Transparent),
+                            ) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text(note.title.ifBlank { "Untitled" }, color = if (isSelected) KiAccentSoft else KiText, maxLines = 1)
+                                    if (note.tags.isNotBlank()) Text(note.tags, color = KiMuted, fontSize = 9.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+                        Text("+ New page", color = KiText)
+                    }
+                }
+
+                Column(
+                    Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Notes stay local and work offline", color = KiMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                        TextButton(enabled = paired && !syncing, onClick = onSync) {
+                            Text(if (syncing) "Syncing…" else "Sync with Bee", color = KiAccent)
+                        }
+                        TextButton(onClick = onDismiss) { Text("Done", color = KiMuted) }
+                    }
+                    if (selected == null) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                            Text("Choose a page or create a new one.", color = KiMuted)
+                        }
+                    } else {
+                        OutlinedTextField(
+                            value = selected.title,
+                            onValueChange = { onUpdate(selected.copy(title = it)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            textStyle = androidx.compose.ui.text.TextStyle(color = KiText, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                            placeholder = { Text("Untitled", color = KiMuted) },
+                            colors = kiTextFieldColors(),
+                        )
+                        OutlinedTextField(
+                            value = selected.tags,
+                            onValueChange = { onUpdate(selected.copy(tags = it)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            placeholder = { Text("Tags · comma separated", color = KiMuted) },
+                            colors = kiTextFieldColors(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton(onClick = {
+                                val text = noteHtmlToPlain(selected.contentHtml)
+                                onUpdate(selected.copy(contentHtml = plainNoteToHtml("# ${text}")))
+                            }) { Text("Heading", color = KiAccent) }
+                            TextButton(onClick = {
+                                val text = noteHtmlToPlain(selected.contentHtml)
+                                val taskText = when {
+                                    text.startsWith("☐ ") -> "☑ ${text.removePrefix("☐ ")}"
+                                    text.startsWith("☑ ") -> "☐ ${text.removePrefix("☑ ")}"
+                                    else -> "☐ $text"
+                                }
+                                onUpdate(selected.copy(contentHtml = plainNoteToHtml(taskText)))
+                            }) { Text("Task", color = KiAccent) }
+                        }
+                        OutlinedTextField(
+                            value = noteHtmlToPlain(selected.contentHtml),
+                            onValueChange = { onUpdate(selected.copy(contentHtml = plainNoteToHtml(it))) },
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            minLines = 8,
+                            placeholder = { Text("Capture an idea or plan…", color = KiMuted) },
+                            colors = kiTextFieldColors(),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(status, color = KiMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            TextButton(enabled = !syncing, onClick = { onDelete(selected) }) {
+                                Text("Delete page", color = KiError)
+                            }
+                        }
+                    }
+                    Text("Desktop and phone edits sync through Bee’s paired, token-protected PC connection. Conflicts are saved as separate copies.", color = KiMuted, fontSize = 9.sp)
+                }
+            }
+        }
+    }
+}
+
+private fun noteHtmlToPlain(html: String): String =
+    android.text.Html.fromHtml(html, android.text.Html.FROM_HTML_MODE_COMPACT).toString()
+
+private fun plainNoteToHtml(text: String): String {
+    // Encode plain phone text before storing it in the desktop rich-text document.
+    val safe = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        .replace("\n", "<br>")
+    return "<p>$safe</p>"
+}
+
+// This dialog owns Compose state and UI callbacks, so it must run in a Compose scope.
+@Composable
 private fun ProjectWorkspaceDialog(
     hostValue: String,
     token: String,
@@ -3263,6 +3526,92 @@ private fun fetchVscodeContext(hostValue: String, token: String): String {
     } finally {
         connection.disconnect()
     }
+}
+
+private fun loadCachedNotes(raw: String): List<TotNote> = try {
+    val json = JSONArray(raw)
+    (0 until json.length()).mapNotNull { index ->
+        val item = json.optJSONObject(index) ?: return@mapNotNull null
+        val id = item.optString("id")
+        if (id.isBlank()) return@mapNotNull null
+        TotNote(
+            id = id,
+            title = item.optString("title", "Untitled"),
+            tags = item.optString("tags"),
+            contentHtml = item.optString("content_html"),
+            revision = item.optInt("revision"),
+            updatedAt = item.optString("updated_at"),
+            deleted = item.optBoolean("deleted"),
+            dirty = item.optBoolean("dirty"),
+        )
+    }
+} catch (_: JSONException) {
+    emptyList()
+}
+
+private fun encodeCachedNotes(notes: List<TotNote>): String = JSONArray().also { json ->
+    notes.forEach { note ->
+        json.put(JSONObject()
+            .put("id", note.id)
+            .put("title", note.title)
+            .put("tags", note.tags)
+            .put("content_html", note.contentHtml)
+            .put("revision", note.revision)
+            .put("updated_at", note.updatedAt)
+            .put("deleted", note.deleted)
+            .put("dirty", note.dirty))
+    }
+}.toString()
+
+/**
+ * Push unsynced pages in bounded batches, then download a stable paged snapshot.
+ * The phone keeps its cache if any request fails, so offline edits are never discarded.
+ */
+private fun syncNotesWithPc(host: String, token: String, localNotes: List<TotNote>): List<TotNote> {
+    localNotes.filter { it.dirty }.chunked(20).forEach { batch ->
+        val changes = JSONArray()
+        batch.forEach { note ->
+            changes.put(JSONObject()
+                .put("id", note.id)
+                .put("title", note.title.ifBlank { "Untitled" })
+                .put("tags", note.tags)
+                .put("content_html", note.contentHtml)
+                .put("base_revision", note.revision)
+                .put("deleted", note.deleted))
+        }
+        requestProjectJson(host, token, "/api/notes/sync", "POST", JSONObject().put("changes", changes))
+    }
+
+    val downloaded = mutableListOf<TotNote>()
+    var offset = 0
+    var total = 0
+    do {
+        val page = requestProjectJson(host, token, "/api/notes?offset=$offset&limit=50", "GET")
+        val rows = page.optJSONArray("notes") ?: JSONArray()
+        total = page.optInt("total", 0)
+        for (index in 0 until rows.length()) {
+            val row = rows.optJSONObject(index) ?: continue
+            val id = row.optString("id")
+            if (id.isBlank()) continue
+            downloaded += TotNote(
+                id = id,
+                title = row.optString("title", "Untitled"),
+                tags = row.optString("tags"),
+                contentHtml = row.optString("content_html"),
+                revision = row.optInt("revision"),
+                updatedAt = row.optString("updated_at"),
+                deleted = row.optString("deleted_at").isNotBlank(),
+                dirty = false,
+            )
+        }
+        offset += rows.length()
+        if (rows.length() == 0) break
+    } while (offset < total)
+
+    // Never silently drop a local draft if Bee was changed during the download.
+    val downloadedIds = downloaded.mapTo(mutableSetOf()) { it.id }
+    downloaded += localNotes.filter { it.dirty && it.id !in downloadedIds }
+    return downloaded
 }
 
 private fun fetchProjectDirectory(hostValue: String, token: String, path: String): ProjectDirectory {
