@@ -316,8 +316,6 @@ private class TotBuddyView(context: Context, private val onTap: () -> Unit) : Vi
     private val beePaint = Paint()
     private val mouthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF0F0F0.toInt() }
     private val hiveRowWidths = intArrayOf(2, 4, 6, 6, 6, 4, 2)
-    private val bodyRowBounds = arrayOf(5..10, 4..11, 3..12, 3..12, 3..12, 3..12, 3..12, 3..12, 3..12, 4..11, 5..10)
-    private val stripeRows = intArrayOf(8, 11, 13)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFE0A64B.toInt()
         style = Paint.Style.STROKE
@@ -394,7 +392,13 @@ private class TotBuddyView(context: Context, private val onTap: () -> Unit) : Vi
         }
 
         fun cell(x: Int, y: Int, color: Int, offsetY: Int = 0) {
-            block(20f + x * 4f, 16f + y * 4f + offsetY, 4f, 4f, color)
+            block(20f + x * 4f, 20f + y * 4f + offsetY, 4f, 4f, color)
+        }
+
+        fun fillCells(left: Int, top: Int, right: Int, bottom: Int, color: Int, offsetY: Int = 0) {
+            for (y in top..bottom) {
+                for (x in left..right) cell(x, y, color, offsetY)
+            }
         }
 
         val active = activity != "idle" && activity != "sleepy"
@@ -430,52 +434,60 @@ private class TotBuddyView(context: Context, private val onTap: () -> Unit) : Vi
         }
 
         val wingOffset = if (activity == "sleepy") 0 else if (sin((now - startedAt) / 115.0) > 0) -4 else 0
-        for (x in 1..3) {
-            cell(x, 4, 0xFF624331.toInt(), wingOffset)
-            cell(x, 5, 0xFF624331.toInt(), wingOffset)
-            cell(x + 1, 4, 0xFFF2D38A.toInt(), wingOffset)
-        }
-        for (x in 12..14) {
-            cell(x, 4, 0xFF624331.toInt(), wingOffset)
-            cell(x, 5, 0xFF624331.toInt(), wingOffset)
-            cell(x - 1, 4, 0xFFF2D38A.toInt(), wingOffset)
-        }
-        cell(6, 3, 0xFF493124.toInt())
-        cell(6, 2, 0xFFFFE18A.toInt())
-        cell(9, 3, 0xFF493124.toInt())
-        cell(9, 2, 0xFFFFE18A.toInt())
+        fillCells(1, 3, 4, 4, 0xFF624331.toInt(), wingOffset)
+        fillCells(2, 2, 4, 3, 0xFFF2D38A.toInt(), wingOffset)
+        fillCells(11, 3, 14, 4, 0xFF624331.toInt(), wingOffset)
+        fillCells(11, 2, 13, 3, 0xFFF2D38A.toInt(), wingOffset)
 
-        for ((index, range) in bodyRowBounds.withIndex()) {
-            for (x in range) cell(x, index + 4, 0xFF493124.toInt())
+        cell(4, 1, 0xFFF2C766.toInt())
+        fillCells(5, 1, 6, 1, 0xFFB88935.toInt())
+        fillCells(7, 0, 8, 0, 0xFFF2D38A.toInt())
+        fillCells(7, 1, 8, 1, 0xFFB88935.toInt())
+        fillCells(9, 1, 10, 1, 0xFFB88935.toInt())
+        cell(11, 1, 0xFFF2C766.toInt())
+        fillCells(4, 2, 11, 2, 0xFFF2C766.toInt())
+        fillCells(4, 3, 11, 3, 0xFFB88935.toInt())
+        cell(5, 2, 0xFFF2D38A.toInt())
+        fillCells(6, 2, 9, 2, 0xFFB74154.toInt())
+        cell(10, 2, 0xFFF2D38A.toInt())
+
+        fillCells(5, 4, 10, 4, 0xFF493124.toInt())
+        fillCells(4, 5, 11, 5, 0xFF493124.toInt())
+        for (y in 6..12) fillCells(3, y, 12, y, 0xFF493124.toInt())
+        fillCells(4, 13, 11, 13, 0xFF493124.toInt())
+        fillCells(5, 14, 10, 14, 0xFF493124.toInt())
+        fillCells(5, 5, 10, 5, 0xFFF5BD45.toInt())
+        for (y in 6..12) fillCells(4, y, 11, y, 0xFFF5BD45.toInt())
+        fillCells(5, 13, 10, 13, 0xFFF5BD45.toInt())
+        fillCells(5, 5, 10, 5, 0xFFFFE18A.toInt())
+        fillCells(5, 6, 10, 6, 0xFFFFE18A.toInt())
+        fillCells(4, 7, 5, 12, 0xFFD68A2D.toInt())
+        fillCells(10, 7, 11, 12, 0xFFD68A2D.toInt())
+        for (y in intArrayOf(7, 10, 12)) {
+            fillCells(4, y, 5, y, 0xFF493124.toInt())
+            fillCells(10, y, 11, y, 0xFF493124.toInt())
         }
-        for (index in 1 until bodyRowBounds.lastIndex) {
-            val range = bodyRowBounds[index]
-            for (x in range.first + 1..range.last - 1) {
-                cell(x, index + 4, 0xFFF5BD45.toInt())
-            }
-        }
-        for (x in 5..10) cell(x, 5, 0xFFFFE18A.toInt())
-        for (x in 5..9) cell(x, 6, 0xFFFFE18A.toInt())
-        for (y in 6..13) for (x in 10..11) cell(x, y, 0xFFD68A2D.toInt())
-        for (y in stripeRows) for (x in 4..7) cell(x, y, 0xFF493124.toInt())
-        for (x in 8..9) cell(x, 7, 0xFFFFFFFF.toInt())
-        for (x in 8..9) cell(x, 8, 0xFF39291F.toInt())
-        for (x in 10..11) cell(x, 7, 0xFFFFFFFF.toInt())
-        for (x in 10..11) cell(x, 8, 0xFF39291F.toInt())
-        cell(8, 9, 0xFFEF9B79.toInt())
-        cell(11, 9, 0xFFEF9B79.toInt())
-        for (x in 9..10) cell(x, 10, 0xFF39291F.toInt())
-        cell(9, 11, 0xFF39291F.toInt())
+        fillCells(5, 7, 6, 10, 0xFF21180C.toInt())
+        fillCells(9, 7, 10, 10, 0xFF21180C.toInt())
+        cell(6, 8, 0xFFD8A83E.toInt())
+        cell(9, 8, 0xFFD8A83E.toInt())
+        fillCells(7, 7, 8, 10, 0xFFFFE18A.toInt())
+        cell(7, 8, 0xFFEF9B79.toInt())
+        cell(8, 8, 0xFFEF9B79.toInt())
+        cell(7, 11, 0xFF39291F.toInt())
+        cell(8, 11, 0xFF39291F.toInt())
+        fillCells(5, 14, 6, 15, 0xFF493124.toInt())
+        fillCells(9, 14, 10, 15, 0xFF493124.toInt())
         cell(3, 7, 0xFFFFE18A.toInt())
-        cell(12, 7, 0xFFD68A2D.toInt())
+        cell(12, 7, 0xFFFFE18A.toInt())
         cell(2, 10, 0xFFFFE18A.toInt())
-        cell(13, 10, 0xFFD68A2D.toInt())
-        for (x in 6..7) cell(x, 15, 0xFF493124.toInt())
-        for (x in 10..11) cell(x, 15, 0xFF493124.toInt())
+        cell(13, 10, 0xFFFFE18A.toInt())
+        cell(3, 12, 0xFFFFE18A.toInt())
+        cell(12, 12, 0xFFFFE18A.toInt())
 
-        val eyeY = 48f
-        val eyeLeft = 52f
-        val eyeRight = 60f
+        val eyeY = 52f
+        val eyeLeft = 42f
+        val eyeRight = 58f
         val thinkingShift = if (activity == "thinking") sin((now - startedAt) / 420.0).toFloat() * 2f else 0f
         val blink = now % 4_300 in 0L..120L
         mouthPaint.color = 0xFF392B24.toInt()
@@ -490,8 +502,8 @@ private class TotBuddyView(context: Context, private val onTap: () -> Unit) : Vi
             canvas.drawRect(eyeLeft + thinkingShift, eyeY - 2f, eyeLeft + thinkingShift + 6f, eyeY + 5f, mouthPaint)
             canvas.drawRect(eyeRight + thinkingShift, eyeY - 2f, eyeRight + thinkingShift + 6f, eyeY + 5f, mouthPaint)
         }
-        val mouthX = 56f
-        val mouthY = 56f
+        val mouthX = 50f
+        val mouthY = 64f
         when (activity) {
             "speaking" -> {
                 val mouthHeight = 3f + pulse * 4f

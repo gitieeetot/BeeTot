@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BeeTotScreen(context: Context) {
+    val compactPhone = LocalConfiguration.current.screenWidthDp < 600
     val preferences = remember { context.getSharedPreferences("ki_companion", Context.MODE_PRIVATE) }
     val host = remember { mutableStateOf(preferences.getString("host", "") ?: "") }
     val token = remember { mutableStateOf(preferences.getString("token", "") ?: "") }
@@ -1185,34 +1186,67 @@ private fun BeeTotScreen(context: Context) {
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
+        if (compactPhone) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("TOT // BEE", color = KiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.5.sp)
+                    Text("POCKET NODE  /  CONNECTED COMPANION", color = KiMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.4.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        enabled = !busy.value && !agentBusy.value,
+                        onClick = { refreshAgentSessions() },
+                    ) {
+                        Text("Agents", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = {
+                        selectedNoteId.value = notes.firstOrNull { !it.deleted }?.id.orEmpty()
+                        showNotesDialog.value = true
+                    }) {
+                        Text("Notes", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                    }
+                    TextButton(onClick = {
+                        showSettings.value = true
+                        refreshChatModels()
+                    }) {
+                        Text("Settings", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("TOT // BEE", color = KiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.5.sp)
-                Text("POCKET NODE  /  CONNECTED COMPANION", color = KiMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.4.sp)
-            }
-            TextButton(
-                enabled = !busy.value && !agentBusy.value,
-                onClick = { refreshAgentSessions() },
-            ) {
-                Text("Agents", color = KiAccent, fontWeight = FontWeight.SemiBold)
-            }
-            TextButton(onClick = {
-                selectedNoteId.value = notes.firstOrNull { !it.deleted }?.id.orEmpty()
-                showNotesDialog.value = true
-            }) {
-                Text("Notes", color = KiAccent, fontWeight = FontWeight.SemiBold)
-            }
-            TextButton(onClick = {
-                showSettings.value = true
-                refreshChatModels()
-            }) {
-                Text("Settings", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text("TOT // BEE", color = KiText, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.5.sp)
+                    Text("POCKET NODE  /  CONNECTED COMPANION", color = KiMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, letterSpacing = 0.4.sp)
+                }
+                TextButton(
+                    enabled = !busy.value && !agentBusy.value,
+                    onClick = { refreshAgentSessions() },
+                ) {
+                    Text("Agents", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = {
+                    selectedNoteId.value = notes.firstOrNull { !it.deleted }?.id.orEmpty()
+                    showNotesDialog.value = true
+                }) {
+                    Text("Notes", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = {
+                    showSettings.value = true
+                    refreshChatModels()
+                }) {
+                    Text("Settings", color = KiAccent, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
 
@@ -2567,6 +2601,7 @@ private fun TotNotesDialog(
     onDismiss: () -> Unit,
 ) {
     val configuration = LocalConfiguration.current
+    val compactPhone = configuration.screenWidthDp < 600
     val search = remember { mutableStateOf("") }
     val activeNotes = notes.filterNot { it.deleted }
     val matchingNotes = activeNotes.filter { note ->
@@ -2588,108 +2623,192 @@ private fun TotNotesDialog(
             color = KiBackground,
             border = BorderStroke(1.dp, KiBorder),
         ) {
-            Row(Modifier.fillMaxSize().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (compactPhone) {
                 Column(
-                    Modifier.width(190.dp).fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp)).background(KiSurface).padding(9.dp),
+                    Modifier.fillMaxSize().padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("TOT NOTES", color = KiAccent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(
-                        value = search.value,
-                        onValueChange = { search.value = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("Search pages…", color = KiMuted) },
-                        colors = kiTextFieldColors(),
+                    TotNotesListPane(
+                        modifier = Modifier.fillMaxWidth().height(160.dp),
+                        notes = matchingNotes,
+                        selectedNoteId = selectedNoteId,
+                        search = search.value,
+                        onSearchChange = { search.value = it },
+                        onSelect = onSelect,
+                        onCreate = onCreate,
                     )
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        itemsIndexed(matchingNotes) { _, note ->
-                            val isSelected = note.id == selectedNoteId
-                            TextButton(
-                                onClick = { onSelect(note.id) },
-                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
-                                    .background(if (isSelected) KiSurfaceRaised else Color.Transparent),
-                            ) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text(note.title.ifBlank { "Untitled" }, color = if (isSelected) KiAccentSoft else KiText, maxLines = 1)
-                                    if (note.tags.isNotBlank()) Text(note.tags, color = KiMuted, fontSize = 9.sp, maxLines = 1)
-                                }
-                            }
-                        }
-                    }
-                    OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-                        Text("+ New page", color = KiText)
-                    }
+                    TotNotesEditorPane(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        selected = selected,
+                        syncing = syncing,
+                        paired = paired,
+                        status = status,
+                        compactPhone = true,
+                        onUpdate = onUpdate,
+                        onDelete = onDelete,
+                        onSync = onSync,
+                        onDismiss = onDismiss,
+                    )
                 }
-
-                Column(
-                    Modifier.weight(1f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            } else {
+                Row(
+                    Modifier.fillMaxSize().padding(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Notes stay local and work offline", color = KiMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                        TextButton(enabled = paired && !syncing, onClick = onSync) {
-                            Text(if (syncing) "Syncing…" else "Sync with Bee", color = KiAccent)
-                        }
-                        TextButton(onClick = onDismiss) { Text("Done", color = KiMuted) }
-                    }
-                    if (selected == null) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                            Text("Choose a page or create a new one.", color = KiMuted)
-                        }
-                    } else {
-                        OutlinedTextField(
-                            value = selected.title,
-                            onValueChange = { onUpdate(selected.copy(title = it)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            textStyle = androidx.compose.ui.text.TextStyle(color = KiText, fontSize = 22.sp, fontWeight = FontWeight.Bold),
-                            placeholder = { Text("Untitled", color = KiMuted) },
-                            colors = kiTextFieldColors(),
-                        )
-                        OutlinedTextField(
-                            value = selected.tags,
-                            onValueChange = { onUpdate(selected.copy(tags = it)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            placeholder = { Text("Tags · comma separated", color = KiMuted) },
-                            colors = kiTextFieldColors(),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TextButton(onClick = {
-                                val text = noteHtmlToPlain(selected.contentHtml)
-                                onUpdate(selected.copy(contentHtml = plainNoteToHtml("# ${text}")))
-                            }) { Text("Heading", color = KiAccent) }
-                            TextButton(onClick = {
-                                val text = noteHtmlToPlain(selected.contentHtml)
-                                val taskText = when {
-                                    text.startsWith("☐ ") -> "☑ ${text.removePrefix("☐ ")}"
-                                    text.startsWith("☑ ") -> "☐ ${text.removePrefix("☑ ")}"
-                                    else -> "☐ $text"
-                                }
-                                onUpdate(selected.copy(contentHtml = plainNoteToHtml(taskText)))
-                            }) { Text("Task", color = KiAccent) }
-                        }
-                        OutlinedTextField(
-                            value = noteHtmlToPlain(selected.contentHtml),
-                            onValueChange = { onUpdate(selected.copy(contentHtml = plainNoteToHtml(it))) },
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            minLines = 8,
-                            placeholder = { Text("Capture an idea or plan…", color = KiMuted) },
-                            colors = kiTextFieldColors(),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(status, color = KiMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
-                            TextButton(enabled = !syncing, onClick = { onDelete(selected) }) {
-                                Text("Delete page", color = KiError)
-                            }
-                        }
-                    }
-                    Text("Desktop and phone edits sync through Bee’s paired, token-protected PC connection. Conflicts are saved as separate copies.", color = KiMuted, fontSize = 9.sp)
+                    TotNotesListPane(
+                        modifier = Modifier.width(190.dp).fillMaxHeight(),
+                        notes = matchingNotes,
+                        selectedNoteId = selectedNoteId,
+                        search = search.value,
+                        onSearchChange = { search.value = it },
+                        onSelect = onSelect,
+                        onCreate = onCreate,
+                    )
+                    TotNotesEditorPane(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        selected = selected,
+                        syncing = syncing,
+                        paired = paired,
+                        status = status,
+                        compactPhone = false,
+                        onUpdate = onUpdate,
+                        onDelete = onDelete,
+                        onSync = onSync,
+                        onDismiss = onDismiss,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TotNotesListPane(
+    modifier: Modifier,
+    notes: List<TotNote>,
+    selectedNoteId: String,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onSelect: (String) -> Unit,
+    onCreate: () -> Unit,
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(6.dp)).background(KiSurface).padding(9.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("TOT NOTES", color = KiAccent, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = search,
+            onValueChange = onSearchChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Search pages…", color = KiMuted) },
+            colors = kiTextFieldColors(),
+        )
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            itemsIndexed(notes) { _, note ->
+                val isSelected = note.id == selectedNoteId
+                TextButton(
+                    onClick = { onSelect(note.id) },
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
+                        .background(if (isSelected) KiSurfaceRaised else Color.Transparent),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(note.title.ifBlank { "Untitled" }, color = if (isSelected) KiAccentSoft else KiText, maxLines = 1)
+                        if (note.tags.isNotBlank()) Text(note.tags, color = KiMuted, fontSize = 9.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+        OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
+            Text("+ New page", color = KiText)
+        }
+    }
+}
+
+@Composable
+private fun TotNotesEditorPane(
+    modifier: Modifier,
+    selected: TotNote?,
+    syncing: Boolean,
+    paired: Boolean,
+    status: String,
+    compactPhone: Boolean,
+    onUpdate: (TotNote) -> Unit,
+    onDelete: (TotNote) -> Unit,
+    onSync: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (compactPhone) "Notes work offline" else "Notes stay local and work offline",
+                color = KiMuted,
+                fontSize = 10.sp,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(enabled = paired && !syncing, onClick = onSync) {
+                Text(if (syncing) "Syncing…" else "Sync with Bee", color = KiAccent)
+            }
+            TextButton(onClick = onDismiss) { Text("Done", color = KiMuted) }
+        }
+        if (selected == null) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                Text("Choose a page or create a new one.", color = KiMuted)
+            }
+        } else {
+            OutlinedTextField(
+                value = selected.title,
+                onValueChange = { onUpdate(selected.copy(title = it)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = KiText, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                placeholder = { Text("Untitled", color = KiMuted) },
+                colors = kiTextFieldColors(),
+            )
+            OutlinedTextField(
+                value = selected.tags,
+                onValueChange = { onUpdate(selected.copy(tags = it)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Tags · comma separated", color = KiMuted) },
+                colors = kiTextFieldColors(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = {
+                    val text = noteHtmlToPlain(selected.contentHtml)
+                    onUpdate(selected.copy(contentHtml = plainNoteToHtml("# $text")))
+                }) { Text("Heading", color = KiAccent) }
+                TextButton(onClick = {
+                    val text = noteHtmlToPlain(selected.contentHtml)
+                    val taskText = when {
+                        text.startsWith("☐ ") -> "☑ ${text.removePrefix("☐ ")}"
+                        text.startsWith("☑ ") -> "☐ ${text.removePrefix("☑ ")}"
+                        else -> "☐ $text"
+                    }
+                    onUpdate(selected.copy(contentHtml = plainNoteToHtml(taskText)))
+                }) { Text("Task", color = KiAccent) }
+            }
+            OutlinedTextField(
+                value = noteHtmlToPlain(selected.contentHtml),
+                onValueChange = { onUpdate(selected.copy(contentHtml = plainNoteToHtml(it))) },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                minLines = if (compactPhone) 4 else 8,
+                placeholder = { Text("Capture an idea or plan…", color = KiMuted) },
+                colors = kiTextFieldColors(),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(status, color = KiMuted, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                TextButton(enabled = !syncing, onClick = { onDelete(selected) }) {
+                    Text("Delete page", color = KiError)
+                }
+            }
+        }
+        Text(
+            "Desktop and phone edits sync through Bee’s paired, token-protected PC connection. Conflicts are saved as separate copies.",
+            color = KiMuted,
+            fontSize = 9.sp,
+        )
     }
 }
 
